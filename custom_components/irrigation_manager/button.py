@@ -17,6 +17,10 @@ if TYPE_CHECKING:
 
     from . import IrrigationConfigEntry
 
+# Entities read the runner's in-memory state and act on it directly; nothing
+# to throttle.
+PARALLEL_UPDATES = 0
+
 
 @dataclass(frozen=True, kw_only=True)
 class IrrigationButtonDescription(ButtonEntityDescription):

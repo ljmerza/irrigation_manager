@@ -7,7 +7,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN, NumberEntity, NumberMode
+from homeassistant.components.number import (
+    DOMAIN as NUMBER_DOMAIN,
+    NumberDeviceClass,
+    NumberEntity,
+    NumberMode,
+)
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -27,6 +32,10 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
     from . import IrrigationConfigEntry
+
+# Entities read the runner's in-memory state and act on it directly; nothing
+# to throttle.
+PARALLEL_UPDATES = 0
 
 
 def _unique_id(entry_id: str, zone_entity_id: str) -> str:
@@ -58,6 +67,7 @@ async def async_setup_entry(
 class ZoneMinutesNumber(IrrigationEntity, NumberEntity):
     """Run time in minutes for one zone of the schedule."""
 
+    _attr_device_class = NumberDeviceClass.DURATION
     _attr_entity_category = EntityCategory.CONFIG
     _attr_mode = NumberMode.BOX
     _attr_native_min_value = MIN_ZONE_MINUTES
