@@ -1,0 +1,107 @@
+{
+  "entity": {
+    "button": {
+      "run_now": {
+        "default": "mdi:play"
+      },
+      "skip_next": {
+        "default": "mdi:skip-next"
+      },
+      "stop": {
+        "default": "mdi:stop"
+      },
+      "clear_rain_delay": {
+        "default": "mdi:weather-sunny"
+      }
+    },
+    "number": {
+      "zone_minutes": {
+        "default": "mdi:timer-outline"
+      }
+    },
+    "sensor": {
+      "status": {
+        "default": "mdi:sprinkler",
+        "state": {
+          "running": "mdi:sprinkler-variant",
+          "disabled": "mdi:water-off",
+          "paused": "mdi:pause-circle-outline",
+          "error": "mdi:alert-circle-outline",
+          "interrupted": "mdi:restart-alert",
+          "skipped_rain": "mdi:weather-rainy",
+          "skipped_forecast": "mdi:weather-pouring",
+          "skipped_moisture": "mdi:water-percent",
+          "skipped_manual": "mdi:skip-next",
+          "skipped_busy": "mdi:timer-sand",
+          "skipped_rain_delay": "mdi:weather-rainy",
+          "skipped_temperature": "mdi:thermometer",
+          "skipped_wind": "mdi:weather-windy",
+          "skipped_occupancy": "mdi:account",
+          "stopped_rain": "mdi:weather-rainy",
+          "stopped_occupancy": "mdi:account-alert"
+        }
+      },
+      "next_run": {
+        "default": "mdi:calendar-clock"
+      },
+      "rain_delay": {
+        "default": "mdi:weather-pouring"
+      },
+      "last_run": {
+        "default": "mdi:history"
+      },
+      "current_zone": {
+        "default": "mdi:sprinkler-variant"
+      }
+    },
+    "switch": {
+      "enabled": {
+        "default": "mdi:calendar-check",
+        "state": {
+          "off": "mdi:calendar-remove"
+        }
+      }
+    }
+  },
+  "services": {
+    "run_now": {
+      "service": "mdi:play"
+    },
+    "skip_next": {
+      "service": "mdi:skip-next"
+    },
+    "stop": {
+      "service": "mdi:stop"
+    },
+    "set_rain_delay": {
+      "service": "mdi:weather-pouring"
+    },
+    "run_zone": {
+      "service": "mdi:sprinkler-variant"
+    },
+    "set_enabled": {
+      "service": "mdi:toggle-switch"
+    },
+    "evaluate": {
+      "service": "mdi:water-check"
+    },
+    "get_history": {
+      "service": "mdi:history"
+    },
+    "pause_all": {
+      "service": "mdi:pause"
+    },
+    "resume_all": {
+      "service": "mdi:play-pause"
+    },
+    "stop_all": {
+      "service": "mdi:stop-circle-outline"
+    },
+    "generate_report": {
+      "service": "mdi:file-document-outline"
+    },
+    "explain_skips": {
+      "service": "mdi:help-circle-outline"
+    }
+  }
+}

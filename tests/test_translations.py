@@ -27,3 +27,13 @@ def test_every_raised_exception_key_is_translated() -> None:
         used.update(re.findall(r'self\._error\(\s*"([a-z_]+)"', source))
     assert used
     assert sorted(used - set(exceptions)) == []
+
+
+def test_icons_match_translated_entities_and_services() -> None:
+    icons = _load("icons.json")
+    strings = _load("strings.json")
+    for platform, keys in icons["entity"].items():
+        assert set(keys) <= set(strings["entity"][platform]), platform
+    assert set(icons["services"]) == set(strings["services"])
+    status_states = set(strings["entity"]["sensor"]["status"]["state"])
+    assert set(icons["entity"]["sensor"]["status"]["state"]) <= status_states
