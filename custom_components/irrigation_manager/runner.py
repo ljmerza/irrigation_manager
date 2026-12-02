@@ -1231,10 +1231,10 @@ class ScheduleRunner:
         individual zones by entity_id and leaves the others at their configured time.
         """
         if self.running:
-            raise HomeAssistantError(f"{self.entry.title} is already running")
+            raise self._error("already_running")
         zones = zone_durations(self.config)
         if not zones:
-            raise HomeAssistantError(f"{self.entry.title} has no zones")
+            raise self._error("no_zones")
         if minutes is not None:
             override = timedelta(
                 minutes=max(MIN_ZONE_MINUTES, min(MAX_ZONE_MINUTES, int(minutes)))
@@ -1243,9 +1243,7 @@ class ScheduleRunner:
         if zone_minutes:
             unknown = set(zone_minutes) - set(zone_entity_ids(self.config))
             if unknown:
-                raise HomeAssistantError(
-                    f"{', '.join(sorted(unknown))} is not a zone of {self.entry.title}"
-                )
+                raise self._error("zone_not_in_schedule", zone=", ".join(sorted(unknown)))
             zones = [
                 (
                     entity_id,
@@ -1264,9 +1262,9 @@ class ScheduleRunner:
     async def async_run_zone(self, entity_id: str, minutes: int) -> None:
         """Water one of this schedule's zones now, ignoring conditions and skip_next."""
         if self.running:
-            raise HomeAssistantError(f"{self.entry.title} is already running")
+            raise self._error("already_running")
         if entity_id not in zone_entity_ids(self.config):
-            raise HomeAssistantError(f"{entity_id} is not a zone of {self.entry.title}")
+            raise self._error("zone_not_in_schedule", zone=entity_id)
         duration = timedelta(minutes=max(MIN_ZONE_MINUTES, min(MAX_ZONE_MINUTES, int(minutes))))
         self._start_run([(entity_id, duration)], {"manual": True, "zone": entity_id}, manual=True)
 
@@ -1327,9 +1325,9 @@ class ScheduleRunner:
         try:
             value = float(hours)
         except (TypeError, ValueError) as err:
-            raise HomeAssistantError(f"Invalid rain delay: {hours!r}") from err
+            raise self._error("invalid_rain_delay", hours=repr(hours)) from err
         if not math.isfinite(value):
-            raise HomeAssistantError(f"Invalid rain delay: {hours!r}")
+            raise self._error("invalid_rain_delay", hours=repr(hours))
         value = max(0.0, min(float(MAX_RAIN_DELAY_HOURS), value))
 
         self._cancel_rain_delay_timer()
@@ -1385,7 +1383,7 @@ class ScheduleRunner:
                 zone[CONF_ZONE_MINUTES] = value
                 break
         else:
-            raise HomeAssistantError(f"{entity_id} is not a zone of {self.entry.title}")
+            raise self._error("zone_not_in_schedule", zone=entity_id)
 
         new_config = {**current, CONF_ZONES: zones}
         # Update the runner first so the entry update listener sees matching
@@ -1574,6 +1572,14 @@ class ScheduleRunner:
                 message=message,
             ),
             name=f"{DOMAIN} notify {self.entry.entry_id}",
+        )
+
+    def _error(self, translation_key: str, **placeholders: str) -> HomeAssistantError:
+        """A translated error about this schedule; `name` is filled in."""
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key=translation_key,
+            translation_placeholders={"name": self.entry.title, **placeholders},
         )
 
     @callback

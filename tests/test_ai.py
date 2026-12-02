@@ -118,7 +118,9 @@ HISTORY = [
 
 
 @pytest.fixture(autouse=True)
-async def setup_env(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+async def setup_env(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, load_translations: None
+) -> None:
     await hass.config.async_set_time_zone("America/New_York")
     freezer.move_to(local(2026, 9, 20, 12))
     hass.states.async_set("valve.garden_irrigation_zone", "closed", {"friendly_name": "Garden irrigation"})

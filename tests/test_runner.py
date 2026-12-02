@@ -131,8 +131,8 @@ def storage_key(entry: MockConfigEntry) -> str:
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Let the test hass load integrations from custom_components/."""
+def auto_enable_custom_integrations(enable_custom_integrations, load_translations):
+    """Let the test hass load integrations from custom_components/, with their strings."""
     return
 
 
@@ -899,8 +899,13 @@ async def test_rain_delay_clears_clamps_and_rejects_nan(
     await runner.async_set_rain_delay(0)
     assert runner.rain_delay_until is None
 
-    with pytest.raises(HomeAssistantError):
+    with pytest.raises(HomeAssistantError) as err:
         await runner.async_set_rain_delay(float("nan"))
+    assert err.value.translation_key == "invalid_rain_delay"
+    assert str(err.value) == "Invalid rain delay: nan"
+
+    with pytest.raises(HomeAssistantError, match="Invalid rain delay: 'soon'"):
+        await runner.async_set_rain_delay("soon")
 
 
 async def test_rain_delay_survives_restart(

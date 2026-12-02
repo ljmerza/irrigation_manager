@@ -359,7 +359,11 @@ async def _async_generate_data(
 ) -> Any:
     """Call ai_task.generate_data and return its `data`."""
     if not hass.services.has_service(AI_TASK_DOMAIN, SERVICE_AI_GENERATE_DATA):
-        raise HomeAssistantError("ai_task.generate_data is not available")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="service_unavailable",
+            translation_placeholders={"service": f"{AI_TASK_DOMAIN}.{SERVICE_AI_GENERATE_DATA}"},
+        )
     payload: dict[str, Any] = {
         "task_name": task_name,
         "instructions": instructions,
@@ -378,10 +382,14 @@ async def _async_generate_data(
     except HomeAssistantError:
         raise
     except Exception as err:  # noqa: BLE001 — surface as a HA error
-        raise HomeAssistantError(f"ai_task.generate_data failed: {err}") from err
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="ai_task_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
     data = (response or {}).get("data")
     if data is None:
-        raise HomeAssistantError("ai_task.generate_data returned no data")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ai_task_no_data")
     return data
 
 
@@ -404,9 +412,17 @@ async def async_send_notification(
     elif domain == "notify" and name:
         data = {"title": title, "message": message}
     else:
-        raise HomeAssistantError(f"Unsupported notification service {service}")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="unsupported_notify_service",
+            translation_placeholders={"service": service},
+        )
     if not hass.services.has_service(domain, name):
-        raise HomeAssistantError(f"Service {service} is not available")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="service_unavailable",
+            translation_placeholders={"service": service},
+        )
     await hass.services.async_call(domain, name, data, blocking=True)
 
 
@@ -512,9 +528,9 @@ async def async_parse_schedule_description(
     """
     text = (text or "").strip()
     if not text:
-        raise HomeAssistantError("The schedule description is empty")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="description_empty")
     if not ai_task_entity:
-        raise AiNotConfigured("No AI task entity selected")
+        raise AiNotConfigured(translation_domain=DOMAIN, translation_key="no_ai_task_selected")
 
     instructions = (
         f"{PARSE_INSTRUCTIONS}\n\n{CANDIDATES_MARKER}"
@@ -899,7 +915,11 @@ def _reason(err: Exception) -> str:
 def _ai_task_entity(runner: ScheduleRunner) -> str:
     entity_id = runner.config.get(CONF_AI_TASK_ENTITY)
     if not entity_id:
-        raise AiNotConfigured(f"{runner.entry.title} has no AI task entity configured")
+        raise AiNotConfigured(
+            translation_domain=DOMAIN,
+            translation_key="ai_not_configured",
+            translation_placeholders={"name": runner.entry.title},
+        )
     return str(entity_id)
 
 

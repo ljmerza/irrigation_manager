@@ -755,6 +755,36 @@
     },
     "ai_not_configured": {
       "message": "{name} has no AI task set. Pick one in the schedule's AI report settings."
+    },
+    "invalid_rain_delay": {
+      "message": "Invalid rain delay: {hours}."
+    },
+    "entity_unavailable": {
+      "message": "{entity_id} is not available."
+    },
+    "service_unavailable": {
+      "message": "Service {service} is not available."
+    },
+    "zone_call_failed": {
+      "message": "{service} failed for {entity_id}: {error}"
+    },
+    "ai_task_failed": {
+      "message": "ai_task.generate_data failed: {error}"
+    },
+    "ai_task_no_data": {
+      "message": "ai_task.generate_data returned no data."
+    },
+    "unsupported_notify_service": {
+      "message": "Unsupported notification service {service}. Use a notify service or persistent_notification.create."
+    },
+    "description_empty": {
+      "message": "The schedule description is empty."
+    },
+    "no_ai_task_selected": {
+      "message": "No AI task entity selected."
+    },
+    "not_bhyve_program_switch": {
+      "message": "{entity_id} is not a B-Hyve program switch."
     }
   },
   "services": {
