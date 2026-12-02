@@ -30,3 +30,14 @@ files = ["custom_components/irrigation_manager"]
 [[tool.mypy.overrides]]
 module = ["homeassistant.*"]
 implicit_reexport = true
+
+# Same exclusions as Home Assistant core's coverage config.
+[tool.coverage.run]
+source = ["custom_components/irrigation_manager"]
+
+[tool.coverage.report]
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@overload",
+]
