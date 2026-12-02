@@ -888,6 +888,12 @@
       "message": "{entity_id} is not a B-Hyve program switch."
     }
   },
+  "issues": {
+    "missing_zones": {
+      "title": "{name} waters zones that no longer exist",
+      "description": "These zones of {name} have no entity anymore: {zones}. Every run fails on them until the schedule is changed.\n\nIf an entity was renamed or replaced, open **Settings → Devices & services → Irrigation Manager**, choose **Configure** on {name} and pick the zones again. This issue clears once every zone exists again."
+    }
+  },
   "services": {
     "run_now": {
       "name": "Run now",
