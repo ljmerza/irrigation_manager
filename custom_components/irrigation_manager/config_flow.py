@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 
@@ -358,6 +358,19 @@ class ScheduleFlowMixin:
     """
 
     hass: HomeAssistant
+
+    if TYPE_CHECKING:
+        # Provided by ConfigFlow / OptionsFlow, which the flows mix this into.
+        def async_show_form(
+            self,
+            *,
+            step_id: str | None = None,
+            data_schema: vol.Schema | None = None,
+            errors: dict[str, str] | None = None,
+            description_placeholders: Mapping[str, str] | None = None,
+            last_step: bool | None = None,
+            preview: str | None = None,
+        ) -> ConfigFlowResult: ...
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -1116,7 +1129,10 @@ class ScheduleFlowMixin:
                 has_report = weekday not in (None, "")
                 self._config[CONF_AI_TASK_ENTITY] = entity
                 self._set(CONF_AI_NOTIFY_SERVICE, user_input.get(CONF_AI_NOTIFY_SERVICE) or None)
-                self._set(CONF_AI_REPORT_WEEKDAY, int(weekday) if has_report else None)
+                self._set(
+                    CONF_AI_REPORT_WEEKDAY,
+                    int(weekday) if has_report and weekday is not None else None,
+                )
                 self._set(
                     CONF_AI_REPORT_TIME,
                     cv.time(report_time).strftime("%H:%M:%S") if has_report else None,

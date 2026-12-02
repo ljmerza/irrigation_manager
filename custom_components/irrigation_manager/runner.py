@@ -32,7 +32,13 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -170,7 +176,8 @@ def get_schedule_device(
     minimum Home Assistant version in hacs.json reaches 2026.9.
     """
     if (by_identifier := getattr(registry, "async_get_device_by_identifier", None)) is not None:
-        return by_identifier((DOMAIN, entry_id), entry_id)
+        device: dr.DeviceEntry | None = by_identifier((DOMAIN, entry_id), entry_id)
+        return device
     return registry.async_get_device(identifiers={(DOMAIN, entry_id)})
 
 
@@ -444,10 +451,14 @@ class ScheduleRunner:
         finally:
             self._notify()
 
+    def _halted(self) -> bool:
+        """Disabled, unloading or paused: scheduled occurrences do nothing."""
+        return not self._enabled or self._unloading or self._paused
+
     async def _async_handle_occurrence(self, occurrence: Occurrence) -> None:
         # A newer occurrence (or this retry) replaces any pending retry.
         self._cancel_retry()
-        if not self._enabled or self._unloading or self._paused:
+        if self._halted():
             return
         if self.running:
             self._note_busy(occurrence)
@@ -461,9 +472,12 @@ class ScheduleRunner:
 
         decision = await self._async_decide(occurrence.scheduled)
 
-        if not self._enabled or self._unloading or self._paused:
+        # Checked again: the schedule may have been turned off during the check.
+        if self._halted():
             return
-        if self.running:  # a manual run started while conditions were checked
+        # A manual run started while conditions were checked. (Reads
+        # _run_started: mypy keeps self.running narrowed to False across the await.)
+        if self._run_started is not None:
             self._note_busy(occurrence)
             return
 
@@ -842,6 +856,7 @@ class ScheduleRunner:
     async def _async_finish_run(self, failed: bool) -> None:
         self._stop_watchers()
         errored = failed or any(result["error"] for result in self._zone_results)
+        outcome: Status
         if self._stop_reason is Status.INTERRUPTED:
             outcome = Status.INTERRUPTED
         elif self._stop_reason in _STOP_STATUSES:
@@ -851,6 +866,7 @@ class ScheduleRunner:
         else:
             outcome = Status.IDLE
 
+        status: Status
         if outcome is not Status.IDLE:
             status = outcome
         elif self._busy_skipped:
@@ -986,7 +1002,7 @@ class ScheduleRunner:
         self._rain_rise = {}
 
     @callback
-    def _handle_rain_change(self, event: Event) -> None:
+    def _handle_rain_change(self, event: Event[EventStateChangedData]) -> None:
         if not self.running or self._stop_reason is not None:
             return
         entity_id: str = event.data["entity_id"]
@@ -1016,7 +1032,7 @@ class ScheduleRunner:
             )
 
     @callback
-    def _handle_occupancy_change(self, event: Event) -> None:
+    def _handle_occupancy_change(self, event: Event[EventStateChangedData]) -> None:
         if not self.running or self._stop_reason is not None:
             return
         new_state = event.data.get("new_state")
@@ -1088,7 +1104,7 @@ class ScheduleRunner:
         )
 
     @callback
-    def _handle_unclosed_state(self, event: Event) -> None:
+    def _handle_unclosed_state(self, event: Event[EventStateChangedData]) -> None:
         """Retry right away when an unclosed zone's entity comes back."""
         if self._unloading:
             return

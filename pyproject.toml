@@ -1,4 +1,4 @@
-# Lint configuration only; tests are configured in pytest.ini.
+# Lint and type check configuration; tests are configured in pytest.ini.
 
 [tool.ruff]
 target-version = "py312"
@@ -16,3 +16,17 @@ ignore = ["E501"]
 force-sort-within-sections = true
 combine-as-imports = true
 known-first-party = ["homeassistant", "custom_components"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]
+files = ["custom_components/irrigation_manager"]
+
+# Home Assistant's own mypy config doesn't set no_implicit_reexport, and its
+# packages re-export names (websocket_api.async_response, weather.DOMAIN)
+# without __all__. Treat them the way core's type check does.
+[[tool.mypy.overrides]]
+module = ["homeassistant.*"]
+implicit_reexport = true

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import ActiveConnection
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -108,7 +109,7 @@ def _schedules(hass: HomeAssistant) -> dict[str, Any]:
 
 @callback
 def _get_runner(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> ScheduleRunner | None:
     """The schedule's runner, or None after sending not_found."""
     entry = hass.config_entries.async_get_entry(msg[ATTR_ENTRY_ID])
@@ -122,12 +123,13 @@ def _get_runner(
             msg["id"], websocket_api.ERR_NOT_FOUND, "Schedule not found or not loaded"
         )
         return None
-    return entry.runtime_data
+    runner: ScheduleRunner = entry.runtime_data
+    return runner
 
 
 async def _async_action(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
     action: Callable[[ScheduleRunner], Awaitable[None]],
 ) -> None:
@@ -137,7 +139,7 @@ async def _async_action(
 
 
 async def _async_run_action(
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
     runner: ScheduleRunner,
     action: Callable[[ScheduleRunner], Awaitable[None]],
@@ -152,7 +154,7 @@ async def _async_run_action(
 
 async def _async_all(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
     action: Callable[[ScheduleRunner], Awaitable[None]],
 ) -> None:
@@ -167,7 +169,7 @@ async def _async_all(
 
 async def _async_ai_text(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
     generate: Callable[..., Awaitable[str]],
 ) -> None:
@@ -200,7 +202,7 @@ async def _async_ai_text(
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/schedules"})
 @callback
 def ws_schedules(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return every loaded schedule's snapshot."""
     connection.send_result(msg["id"], _schedules(hass))
@@ -210,7 +212,7 @@ def ws_schedules(
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe"})
 @callback
 def ws_subscribe(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send the schedule list now and again whenever any schedule changes."""
     msg_id = msg["id"]
@@ -240,7 +242,7 @@ def ws_subscribe(
 )
 @websocket_api.async_response
 async def ws_run_now(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Start a run now; `minutes` overrides every zone, `zone_minutes` individual zones."""
     if ATTR_ZONE_MINUTES in msg:
@@ -262,7 +264,7 @@ async def ws_run_now(
 )
 @websocket_api.async_response
 async def ws_stop(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Stop the active run."""
     await _async_action(hass, connection, msg, lambda runner: runner.async_stop_run())
@@ -278,7 +280,7 @@ async def ws_stop(
 )
 @websocket_api.async_response
 async def ws_skip_next(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Set or clear skip-next."""
     await _async_action(
@@ -296,7 +298,7 @@ async def ws_skip_next(
 )
 @websocket_api.async_response
 async def ws_set_enabled(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Enable or disable the schedule."""
     await _async_action(
@@ -316,7 +318,7 @@ async def ws_set_enabled(
 )
 @websocket_api.async_response
 async def ws_set_rain_delay(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Skip scheduled runs for `hours` from now; 0 clears the delay."""
     await _async_action(
@@ -335,7 +337,7 @@ async def ws_set_rain_delay(
 )
 @websocket_api.async_response
 async def ws_run_zone(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Run one zone of the schedule; minutes default to the zone's configured time."""
     if (runner := _get_runner(hass, connection, msg)) is None:
@@ -364,7 +366,7 @@ async def ws_run_zone(
 )
 @websocket_api.async_response
 async def ws_evaluate(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """What the conditions say right now, without running anything."""
     if (runner := _get_runner(hass, connection, msg)) is None:
@@ -387,7 +389,7 @@ async def ws_evaluate(
 )
 @callback
 def ws_history(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Run and skip records, newest first."""
     if (runner := _get_runner(hass, connection, msg)) is None:
@@ -405,7 +407,7 @@ def ws_history(
 )
 @websocket_api.async_response
 async def ws_generate_report(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """AI report on the schedule's last `days` days."""
     from . import ai  # noqa: PLC0415 — only needed when AI is configured
@@ -423,7 +425,7 @@ async def ws_generate_report(
 )
 @websocket_api.async_response
 async def ws_explain_skips(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """AI explanation of the schedule's skips in the last `days` days."""
     from . import ai  # noqa: PLC0415 — only needed when AI is configured
@@ -438,7 +440,7 @@ async def ws_explain_skips(
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/pause_all"})
 @websocket_api.async_response
 async def ws_pause_all(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Pause every loaded schedule. Active runs keep going."""
     await _async_all(hass, connection, msg, lambda runner: runner.async_set_paused(True))
@@ -448,7 +450,7 @@ async def ws_pause_all(
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/resume_all"})
 @websocket_api.async_response
 async def ws_resume_all(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Resume every loaded schedule."""
     await _async_all(hass, connection, msg, lambda runner: runner.async_set_paused(False))
@@ -458,7 +460,7 @@ async def ws_resume_all(
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/stop_all"})
 @websocket_api.async_response
 async def ws_stop_all(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Stop every active run."""
     await _async_all(hass, connection, msg, lambda runner: runner.async_stop_run())

@@ -690,8 +690,8 @@ def _parse_structure() -> dict[str, Any]:
     def select(options: list[str], multiple: bool = False) -> dict[str, Any]:
         return {"select": {"options": options, "multiple": multiple}}
 
-    number = {"number": {"mode": "box", "step": "any"}}
-    text = {"text": {}}
+    number: dict[str, Any] = {"number": {"mode": "box", "step": "any"}}
+    text: dict[str, Any] = {"text": {}}
     return {
         CONF_NAME: field("Short schedule name", text),
         CONF_ZONES: field(
@@ -766,7 +766,7 @@ def _entity_candidates(hass: HomeAssistant) -> dict[str, dict[str, str]]:
         "temperature_sensors": {},
         "wind_sensors": {},
     }
-    device_class_groups = {
+    device_class_groups: dict[str | None, str] = {
         "precipitation": "rain_sensors",
         "moisture": "moisture_sensors",
         "temperature": "temperature_sensors",
@@ -900,7 +900,7 @@ def _ai_task_entity(runner: ScheduleRunner) -> str:
     entity_id = runner.config.get(CONF_AI_TASK_ENTITY)
     if not entity_id:
         raise AiNotConfigured(f"{runner.entry.title} has no AI task entity configured")
-    return entity_id
+    return str(entity_id)
 
 
 def _report_config(config: Mapping[str, Any]) -> dict[str, Any]:
