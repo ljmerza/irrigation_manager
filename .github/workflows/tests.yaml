@@ -70,16 +70,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-      # npm ci from frontend/package-lock.json, then `npm run build`.
+        uses: actions/checkout@v6
+      # npm ci + npm run lint
+      - uses: ljmerza/misc-actions/actions/eslint@v2
+        with:
+          node-version: "24"
+          working-directory: frontend
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
       - uses: ljmerza/misc-actions/actions/npm-build@v2
         with:
           working-directory: frontend
-          node-version: "22"
+          node-version: "24"
           pack: "false"
-          artifact-name: ""
-      - name: Type check
-        working-directory: frontend
-        run: npx tsc --noEmit
+      # The panel bundle is committed (panel.py serves it from the integration),
+      # so it must match the source.
       - name: Committed bundle matches the build
         run: git diff --exit-code -- custom_components/irrigation_manager/www/irrigation-manager-panel.js

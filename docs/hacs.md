@@ -50,7 +50,7 @@ CI/CD uses [`ljmerza/misc-actions`](https://github.com/ljmerza/misc-actions) at 
 - **tests.yaml** — on push to `main`, PRs and manual runs.
   - `pytest`: `ljmerza/misc-actions/actions/python-test@v2` with Python 3.12, `requirements-file: requirements_test.txt` and `prerelease: allow` (homeassistant 2025.1.4 pins `aiohasupervisor==0.2.2b5`, which uv rejects otherwise).
   - `lint`: `ruff check custom_components tests assets`, blocking. It stays a local job because misc-actions' `ruff-lint` needs a `uv.lock` and also runs `ruff format --check`.
-  - `frontend`: `ljmerza/misc-actions/actions/npm-build@v2` in `frontend/` (`npm ci` from the committed lockfile, `npm run build`, no pack), then `npx tsc --noEmit` and `git diff --exit-code` on `custom_components/irrigation_manager/www/irrigation-manager-panel.js`. Rebuild and commit the bundle whenever the panel source changes.
+  - `frontend`: on Node 24 in `frontend/`, `ljmerza/misc-actions/actions/eslint@v2` (`npm ci` from the committed lockfile, `npm run lint`), then `npm run typecheck`, then `ljmerza/misc-actions/actions/npm-build@v2` (`npm run build`, no pack), then `git diff --exit-code` on `custom_components/irrigation_manager/www/irrigation-manager-panel.js`. Rebuild and commit the bundle whenever the panel source changes; `npm run check` runs the same typecheck, lint and build locally.
 - **release.yaml** — trigger: push a tag like `v0.2.0`. Jobs run in order:
   1. pytest, same as above;
   2. build: writes the version from the tag into `manifest.json`, zips the contents of `custom_components/irrigation_manager/` (excluding `__pycache__`/`*.pyc`) so files sit at the zip root, uploads it as an artifact;

@@ -2,6 +2,16 @@
 
 Notable changes to Irrigation Manager. Versions follow semantic versioning; the release workflow sets `manifest.json`'s version from the release tag.
 
+## [0.7.1] — 2026-12-03
+
+Builds the panel with the same toolchain as the dashboard cards. The panel looks and works the same.
+
+### Changed
+- The panel is built with TypeScript 6, Lit 3 and Rollup 4, and linted with ESLint. The frontend CI job typechecks and lints before building, and fails if the committed panel bundle doesn't match the source.
+
+### Fixed
+- Loading the panel's script twice no longer throws an error.
+
 ## [0.7.0] — 2026-12-03
 
 Meets the platinum tier of Home Assistant's integration quality scale.
