@@ -17,6 +17,9 @@
         "description": "Name this schedule. It becomes the device name for the schedule's entities.{notes}",
         "data": {
           "name": "Name"
+        },
+        "data_description": {
+          "name": "Shown in the panel and used as the device name. Must be different from your other schedules' names."
         }
       },
       "import_legacy": {
@@ -28,6 +31,9 @@
         "description": "Pick the schedule to copy. Every setting is filled in from it, including its zones, and you can change anything before saving.",
         "data": {
           "schedule": "Schedule"
+        },
+        "data_description": {
+          "schedule": "The schedule whose settings are copied."
         }
       },
       "import_bhyve": {
@@ -35,6 +41,9 @@
         "description": "Pick the program to copy. A program with several start times is listed once per start time.\n\nPrograms that can't be copied:\n{unsupported}",
         "data": {
           "program": "Program"
+        },
+        "data_description": {
+          "program": "The B-Hyve program and start time to copy."
         }
       },
       "describe": {
@@ -43,6 +52,10 @@
         "data": {
           "ai_task_entity": "AI task",
           "description": "Description"
+        },
+        "data_description": {
+          "ai_task_entity": "The AI task that reads the description.",
+          "description": "What to water, for how long, how often and when, plus any conditions."
         }
       },
       "zones": {
@@ -70,6 +83,9 @@
         "description": "Choose how often the schedule waters.",
         "data": {
           "frequency": "Frequency"
+        },
+        "data_description": {
+          "frequency": "Every X days, chosen days of the week, or every X hours within a daily window."
         }
       },
       "interval": {
@@ -78,6 +94,10 @@
         "data": {
           "interval_days": "Days between runs",
           "anchor": "First run date"
+        },
+        "data_description": {
+          "interval_days": "1 waters every day, 2 every other day, up to 31.",
+          "anchor": "The first day this schedule waters. Later runs count from it."
         }
       },
       "weekdays": {
@@ -85,6 +105,9 @@
         "description": "Pick the days this schedule waters.",
         "data": {
           "weekdays": "Days"
+        },
+        "data_description": {
+          "weekdays": "The schedule waters on each day picked."
         }
       },
       "hourly": {
@@ -96,6 +119,8 @@
           "window_end": "Last run no later than"
         },
         "data_description": {
+          "interval_hours": "Hours from one start to the next, 1 to 23.",
+          "window_start": "The first run of the day starts at this time.",
           "window_end": "A run starts at this time only when the hours line up: 06:00 every 3 hours until 18:00 runs at 06:00, 09:00, 12:00, 15:00 and 18:00."
         }
       },
@@ -104,6 +129,9 @@
         "description": "Choose when watering happens.",
         "data": {
           "start_mode": "Start"
+        },
+        "data_description": {
+          "start_mode": "A fixed time, or finish a set number of minutes before or after sunrise or sunset."
         }
       },
       "start_time": {
@@ -111,6 +139,9 @@
         "description": "Watering starts at this local time.",
         "data": {
           "start_time": "Start time"
+        },
+        "data_description": {
+          "start_time": "Local time."
         }
       },
       "start_sunrise": {
@@ -118,6 +149,9 @@
         "description": "Watering finishes this many minutes before sunrise. A negative number finishes after sunrise. The start time is worked out from the total run time.",
         "data": {
           "sun_offset_minutes": "Minutes before sunrise"
+        },
+        "data_description": {
+          "sun_offset_minutes": "-720 to 720. 0 finishes at sunrise."
         }
       },
       "start_sunset": {
@@ -125,6 +159,9 @@
         "description": "Watering finishes this many minutes before sunset. A negative number finishes after sunset. The start time is worked out from the total run time.",
         "data": {
           "sun_offset_minutes": "Minutes before sunset"
+        },
+        "data_description": {
+          "sun_offset_minutes": "-720 to 720. 0 finishes at sunset."
         }
       },
       "conditions": {
@@ -135,6 +172,7 @@
           "stale_hours": "Stale sensor hours"
         },
         "data_description": {
+          "skip_conditions": "Each condition picked gets its own step next.",
           "stale_hours": "Ignore the temperature sensor's reading if it hasn't reported for this many hours (0 = off). Doesn't apply to rain, wind or moisture sensors, which don't report while their value stays the same."
         }
       },
@@ -156,9 +194,13 @@
         "data_description": {
           "rain_sensors": "Precipitation total sensors, for example a weather station rain counter. Pick more than one to combine stations.",
           "rain_threshold": "In the rain sensors' unit (for example inches or mm).",
+          "rain_hours": "How far back rain is added up. Also used for \"since the last watering\" until the schedule has watered once.",
+          "rain_aggregate": "Only used with more than one sensor: the highest total, the median total, or a number of stations at or over the threshold.",
           "rain_quorum": "Only used when combining by number of stations: this many stations must measure at least the threshold.",
+          "rain_window": "A fixed number of hours, or back to the end of the last watering.",
           "rain_max_hours": "Only used with \"since the last watering\": the look-back never goes further back than this.",
           "rain_delay_auto_hours": "After a run is skipped for rain, pause the schedule for this many hours. 0 turns this off.",
+          "rain_stop_during_run": "Stops an active run, manual runs too, when a rain sensor rises by the amount below.",
           "rain_stop_amount": "Only used when stopping on rain: how much a rain sensor must rise after the run starts, in the sensor's unit."
         }
       },
@@ -174,8 +216,11 @@
           "forecast_quorum": "Weather entities that must agree"
         },
         "data_description": {
+          "weather_entities": "Hourly forecasts are used when the entity has them, then twice-daily, then daily.",
+          "forecast_mode": "Chance of rain, rain amount, either one, or both.",
           "forecast_probability": "Not used when the check is the rain amount only.",
           "forecast_amount": "Total forecast rain over the look-ahead window, in Home Assistant's precipitation unit. Not used when the check is the chance of rain only.",
+          "forecast_hours": "How far ahead the forecast is checked.",
           "forecast_quorum": "The run is skipped when at least this many weather entities forecast rain. Must not be more than the number of weather entities."
         }
       },
@@ -189,6 +234,9 @@
           "moisture_unavailable": "When no sensor has a reading"
         },
         "data_description": {
+          "moisture_sensors": "Soil moisture sensors reading in percent.",
+          "moisture_threshold": "In percent. The soil is dry when any sensor reads below this.",
+          "moisture_mode": "Water on schedule days only when dry, or water on schedule days as usual and also on any other day when dry.",
           "moisture_unavailable": "Only used in the first mode. In the second mode a missing reading never adds a run."
         }
       },
@@ -219,6 +267,7 @@
           "wind_minutes": "Averaging minutes"
         },
         "data_description": {
+          "wind_sensor": "A wind speed sensor. Its average over the minutes below is checked.",
           "wind_max": "In the wind sensor's unit.",
           "wind_minutes": "The wind speed is averaged over this many minutes. 0 uses the current reading."
         }
@@ -234,7 +283,9 @@
         },
         "data_description": {
           "occupancy_entities": "Binary sensors, input booleans or switches. Any of them being on counts as occupied, for example a camera's person sensor.",
-          "occupancy_max_delay_minutes": "Only used when waiting: after this many minutes of occupancy the run is skipped."
+          "occupancy_action": "Wait, checking again every 2 minutes up to the longest delay, or skip right away.",
+          "occupancy_max_delay_minutes": "Only used when waiting: after this many minutes of occupancy the run is skipped.",
+          "occupancy_stop_during_run": "Stops an active run when any occupancy entity turns on."
         }
       },
       "ai": {
@@ -249,8 +300,10 @@
           "ai_llmvision_provider": "LLM Vision provider"
         },
         "data_description": {
+          "ai_task_entity": "Writes the weekly report and the skip explanations. Leave empty to turn the AI settings off.",
           "ai_notify_service": "Defaults to a persistent notification.",
           "ai_report_weekday": "Pick both a day and a time for a weekly report, or neither.",
+          "ai_report_time": "Local time the weekly report is sent.",
           "ai_camera_entity": "Optional. A snapshot is checked for lawn health with LLM Vision and added to the report.",
           "ai_llmvision_provider": "Needed when a camera is picked."
         }
@@ -264,6 +317,7 @@
           "notify_entities": "Notify entities"
         },
         "data_description": {
+          "notify_events": "Leave empty to turn notifications off.",
           "notify_services": "For example a mobile app (notify.mobile_app_…) or a persistent notification.",
           "notify_entities": "Notify entities are sent the message with notify.send_message."
         }
@@ -273,6 +327,9 @@
         "description": "The schedule is ready to save. The B-Hyve device still has its own program ({switch}), which would water the same zone again. Tick the box to turn that program off.",
         "data": {
           "disable_program": "Turn off this program on the device"
+        },
+        "data_description": {
+          "disable_program": "Turns off the program's switch on the B-Hyve device. Leave it unticked to keep the program."
         }
       }
     },
@@ -320,6 +377,9 @@
         "description": "Rename the schedule or keep the current name.",
         "data": {
           "name": "Name"
+        },
+        "data_description": {
+          "name": "Renaming changes the device name. Entity ids stay the same."
         }
       },
       "zones": {
@@ -347,6 +407,9 @@
         "description": "Choose how often the schedule waters.",
         "data": {
           "frequency": "Frequency"
+        },
+        "data_description": {
+          "frequency": "Every X days, chosen days of the week, or every X hours within a daily window."
         }
       },
       "interval": {
@@ -355,6 +418,10 @@
         "data": {
           "interval_days": "Days between runs",
           "anchor": "First run date"
+        },
+        "data_description": {
+          "interval_days": "1 waters every day, 2 every other day, up to 31.",
+          "anchor": "The first day this schedule waters. Later runs count from it."
         }
       },
       "weekdays": {
@@ -362,6 +429,9 @@
         "description": "Pick the days this schedule waters.",
         "data": {
           "weekdays": "Days"
+        },
+        "data_description": {
+          "weekdays": "The schedule waters on each day picked."
         }
       },
       "hourly": {
@@ -373,6 +443,8 @@
           "window_end": "Last run no later than"
         },
         "data_description": {
+          "interval_hours": "Hours from one start to the next, 1 to 23.",
+          "window_start": "The first run of the day starts at this time.",
           "window_end": "A run starts at this time only when the hours line up: 06:00 every 3 hours until 18:00 runs at 06:00, 09:00, 12:00, 15:00 and 18:00."
         }
       },
@@ -381,6 +453,9 @@
         "description": "Choose when watering happens.",
         "data": {
           "start_mode": "Start"
+        },
+        "data_description": {
+          "start_mode": "A fixed time, or finish a set number of minutes before or after sunrise or sunset."
         }
       },
       "start_time": {
@@ -388,6 +463,9 @@
         "description": "Watering starts at this local time.",
         "data": {
           "start_time": "Start time"
+        },
+        "data_description": {
+          "start_time": "Local time."
         }
       },
       "start_sunrise": {
@@ -395,6 +473,9 @@
         "description": "Watering finishes this many minutes before sunrise. A negative number finishes after sunrise. The start time is worked out from the total run time.",
         "data": {
           "sun_offset_minutes": "Minutes before sunrise"
+        },
+        "data_description": {
+          "sun_offset_minutes": "-720 to 720. 0 finishes at sunrise."
         }
       },
       "start_sunset": {
@@ -402,6 +483,9 @@
         "description": "Watering finishes this many minutes before sunset. A negative number finishes after sunset. The start time is worked out from the total run time.",
         "data": {
           "sun_offset_minutes": "Minutes before sunset"
+        },
+        "data_description": {
+          "sun_offset_minutes": "-720 to 720. 0 finishes at sunset."
         }
       },
       "conditions": {
@@ -412,6 +496,7 @@
           "stale_hours": "Stale sensor hours"
         },
         "data_description": {
+          "skip_conditions": "Each condition picked gets its own step next.",
           "stale_hours": "Ignore the temperature sensor's reading if it hasn't reported for this many hours (0 = off). Doesn't apply to rain, wind or moisture sensors, which don't report while their value stays the same."
         }
       },
@@ -433,9 +518,13 @@
         "data_description": {
           "rain_sensors": "Precipitation total sensors, for example a weather station rain counter. Pick more than one to combine stations.",
           "rain_threshold": "In the rain sensors' unit (for example inches or mm).",
+          "rain_hours": "How far back rain is added up. Also used for \"since the last watering\" until the schedule has watered once.",
+          "rain_aggregate": "Only used with more than one sensor: the highest total, the median total, or a number of stations at or over the threshold.",
           "rain_quorum": "Only used when combining by number of stations: this many stations must measure at least the threshold.",
+          "rain_window": "A fixed number of hours, or back to the end of the last watering.",
           "rain_max_hours": "Only used with \"since the last watering\": the look-back never goes further back than this.",
           "rain_delay_auto_hours": "After a run is skipped for rain, pause the schedule for this many hours. 0 turns this off.",
+          "rain_stop_during_run": "Stops an active run, manual runs too, when a rain sensor rises by the amount below.",
           "rain_stop_amount": "Only used when stopping on rain: how much a rain sensor must rise after the run starts, in the sensor's unit."
         }
       },
@@ -451,8 +540,11 @@
           "forecast_quorum": "Weather entities that must agree"
         },
         "data_description": {
+          "weather_entities": "Hourly forecasts are used when the entity has them, then twice-daily, then daily.",
+          "forecast_mode": "Chance of rain, rain amount, either one, or both.",
           "forecast_probability": "Not used when the check is the rain amount only.",
           "forecast_amount": "Total forecast rain over the look-ahead window, in Home Assistant's precipitation unit. Not used when the check is the chance of rain only.",
+          "forecast_hours": "How far ahead the forecast is checked.",
           "forecast_quorum": "The run is skipped when at least this many weather entities forecast rain. Must not be more than the number of weather entities."
         }
       },
@@ -466,6 +558,9 @@
           "moisture_unavailable": "When no sensor has a reading"
         },
         "data_description": {
+          "moisture_sensors": "Soil moisture sensors reading in percent.",
+          "moisture_threshold": "In percent. The soil is dry when any sensor reads below this.",
+          "moisture_mode": "Water on schedule days only when dry, or water on schedule days as usual and also on any other day when dry.",
           "moisture_unavailable": "Only used in the first mode. In the second mode a missing reading never adds a run."
         }
       },
@@ -496,6 +591,7 @@
           "wind_minutes": "Averaging minutes"
         },
         "data_description": {
+          "wind_sensor": "A wind speed sensor. Its average over the minutes below is checked.",
           "wind_max": "In the wind sensor's unit.",
           "wind_minutes": "The wind speed is averaged over this many minutes. 0 uses the current reading."
         }
@@ -511,7 +607,9 @@
         },
         "data_description": {
           "occupancy_entities": "Binary sensors, input booleans or switches. Any of them being on counts as occupied, for example a camera's person sensor.",
-          "occupancy_max_delay_minutes": "Only used when waiting: after this many minutes of occupancy the run is skipped."
+          "occupancy_action": "Wait, checking again every 2 minutes up to the longest delay, or skip right away.",
+          "occupancy_max_delay_minutes": "Only used when waiting: after this many minutes of occupancy the run is skipped.",
+          "occupancy_stop_during_run": "Stops an active run when any occupancy entity turns on."
         }
       },
       "ai": {
@@ -526,8 +624,10 @@
           "ai_llmvision_provider": "LLM Vision provider"
         },
         "data_description": {
+          "ai_task_entity": "Writes the weekly report and the skip explanations. Leave empty to turn the AI settings off.",
           "ai_notify_service": "Defaults to a persistent notification.",
           "ai_report_weekday": "Pick both a day and a time for a weekly report, or neither.",
+          "ai_report_time": "Local time the weekly report is sent.",
           "ai_camera_entity": "Optional. A snapshot is checked for lawn health with LLM Vision and added to the report.",
           "ai_llmvision_provider": "Needed when a camera is picked."
         }
@@ -541,6 +641,7 @@
           "notify_entities": "Notify entities"
         },
         "data_description": {
+          "notify_events": "Leave empty to turn notifications off.",
           "notify_services": "For example a mobile app (notify.mobile_app_…) or a persistent notification.",
           "notify_entities": "Notify entities are sent the message with notify.send_message."
         }
@@ -755,6 +856,42 @@
     },
     "ai_not_configured": {
       "message": "{name} has no AI task set. Pick one in the schedule's AI report settings."
+    },
+    "invalid_rain_delay": {
+      "message": "Invalid rain delay: {hours}."
+    },
+    "entity_unavailable": {
+      "message": "{entity_id} is not available."
+    },
+    "service_unavailable": {
+      "message": "Service {service} is not available."
+    },
+    "zone_call_failed": {
+      "message": "{service} failed for {entity_id}: {error}"
+    },
+    "ai_task_failed": {
+      "message": "ai_task.generate_data failed: {error}"
+    },
+    "ai_task_no_data": {
+      "message": "ai_task.generate_data returned no data."
+    },
+    "unsupported_notify_service": {
+      "message": "Unsupported notification service {service}. Use a notify service or persistent_notification.create."
+    },
+    "description_empty": {
+      "message": "The schedule description is empty."
+    },
+    "no_ai_task_selected": {
+      "message": "No AI task entity selected."
+    },
+    "not_bhyve_program_switch": {
+      "message": "{entity_id} is not a B-Hyve program switch."
+    }
+  },
+  "issues": {
+    "missing_zones": {
+      "title": "{name} waters zones that no longer exist",
+      "description": "These zones of {name} have no entity anymore: {zones}. Every run fails on them until the schedule is changed.\n\nIf an entity was renamed or replaced, open **Settings → Devices & services → Irrigation Manager**, choose **Configure** on {name} and pick the zones again. This issue clears once every zone exists again."
     }
   },
   "services": {

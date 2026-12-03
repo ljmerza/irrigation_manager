@@ -20,8 +20,8 @@ from homeassistant.helpers import entity_registry as er
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Let the test hass load integrations from custom_components/."""
+def auto_enable_custom_integrations(enable_custom_integrations, load_translations):
+    """Let the test hass load integrations from custom_components/, with their strings."""
     return
 
 

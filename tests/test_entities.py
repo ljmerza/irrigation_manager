@@ -197,6 +197,7 @@ async def test_initial_states(hass: HomeAssistant) -> None:
     assert zone_a.attributes["zone_entity_id"] == ZONE_A
     assert zone_a.attributes["friendly_name"] == "Front lawn Zone A run time"
     assert zone_a.attributes["unit_of_measurement"] == "min"
+    assert zone_a.attributes["device_class"] == "duration"
     assert float(hass.states.get(ZONE_B_MINUTES).state) == 5
 
 

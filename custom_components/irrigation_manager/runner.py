@@ -23,16 +23,21 @@ from datetime import date, datetime, time, timedelta
 from functools import partial
 import logging
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     EVENT_CORE_CONFIG_UPDATE,
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -46,7 +51,7 @@ from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 
 from . import notifications
-from .conditions import Decision, async_decide
+from .conditions import Decision, async_decide, resolve_rain_sensors
 from .const import (
     CONF_ANCHOR,
     CONF_FREQUENCY,
@@ -57,8 +62,6 @@ from .const import (
     CONF_OCCUPANCY_MAX_DELAY,
     CONF_OCCUPANCY_STOP_DURING_RUN,
     CONF_RAIN_DELAY_AUTO_HOURS,
-    CONF_RAIN_SENSOR,
-    CONF_RAIN_SENSORS,
     CONF_RAIN_STOP_AMOUNT,
     CONF_RAIN_STOP_DURING_RUN,
     CONF_SKIP_CONDITIONS,
@@ -106,6 +109,9 @@ from .scheduler import (
     next_occurrence,
     total_run_duration,
 )
+
+if TYPE_CHECKING:
+    from . import IrrigationConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -170,7 +176,8 @@ def get_schedule_device(
     minimum Home Assistant version in hacs.json reaches 2026.9.
     """
     if (by_identifier := getattr(registry, "async_get_device_by_identifier", None)) is not None:
-        return by_identifier((DOMAIN, entry_id), entry_id)
+        device: dr.DeviceEntry | None = by_identifier((DOMAIN, entry_id), entry_id)
+        return device
     return registry.async_get_device(identifiers={(DOMAIN, entry_id)})
 
 
@@ -185,7 +192,7 @@ class _ActiveZone:
 class ScheduleRunner:
     """Scheduling, conditions, zone sequencing and state for one schedule."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: IrrigationConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
         self.config: dict[str, Any] = merged_config(entry)
@@ -444,10 +451,14 @@ class ScheduleRunner:
         finally:
             self._notify()
 
+    def _halted(self) -> bool:
+        """Disabled, unloading or paused: scheduled occurrences do nothing."""
+        return not self._enabled or self._unloading or self._paused
+
     async def _async_handle_occurrence(self, occurrence: Occurrence) -> None:
         # A newer occurrence (or this retry) replaces any pending retry.
         self._cancel_retry()
-        if not self._enabled or self._unloading or self._paused:
+        if self._halted():
             return
         if self.running:
             self._note_busy(occurrence)
@@ -461,9 +472,12 @@ class ScheduleRunner:
 
         decision = await self._async_decide(occurrence.scheduled)
 
-        if not self._enabled or self._unloading or self._paused:
+        # Checked again: the schedule may have been turned off during the check.
+        if self._halted():
             return
-        if self.running:  # a manual run started while conditions were checked
+        # A manual run started while conditions were checked. (Reads
+        # _run_started: mypy keeps self.running narrowed to False across the await.)
+        if self._run_started is not None:
             self._note_busy(occurrence)
             return
 
@@ -842,6 +856,7 @@ class ScheduleRunner:
     async def _async_finish_run(self, failed: bool) -> None:
         self._stop_watchers()
         errored = failed or any(result["error"] for result in self._zone_results)
+        outcome: Status
         if self._stop_reason is Status.INTERRUPTED:
             outcome = Status.INTERRUPTED
         elif self._stop_reason in _STOP_STATUSES:
@@ -851,6 +866,7 @@ class ScheduleRunner:
         else:
             outcome = Status.IDLE
 
+        status: Status
         if outcome is not Status.IDLE:
             status = outcome
         elif self._busy_skipped:
@@ -986,7 +1002,7 @@ class ScheduleRunner:
         self._rain_rise = {}
 
     @callback
-    def _handle_rain_change(self, event: Event) -> None:
+    def _handle_rain_change(self, event: Event[EventStateChangedData]) -> None:
         if not self.running or self._stop_reason is not None:
             return
         entity_id: str = event.data["entity_id"]
@@ -1016,7 +1032,7 @@ class ScheduleRunner:
             )
 
     @callback
-    def _handle_occupancy_change(self, event: Event) -> None:
+    def _handle_occupancy_change(self, event: Event[EventStateChangedData]) -> None:
         if not self.running or self._stop_reason is not None:
             return
         new_state = event.data.get("new_state")
@@ -1088,7 +1104,7 @@ class ScheduleRunner:
         )
 
     @callback
-    def _handle_unclosed_state(self, event: Event) -> None:
+    def _handle_unclosed_state(self, event: Event[EventStateChangedData]) -> None:
         """Retry right away when an unclosed zone's entity comes back."""
         if self._unloading:
             return
@@ -1215,10 +1231,10 @@ class ScheduleRunner:
         individual zones by entity_id and leaves the others at their configured time.
         """
         if self.running:
-            raise HomeAssistantError(f"{self.entry.title} is already running")
+            raise self._error("already_running")
         zones = zone_durations(self.config)
         if not zones:
-            raise HomeAssistantError(f"{self.entry.title} has no zones")
+            raise self._error("no_zones")
         if minutes is not None:
             override = timedelta(
                 minutes=max(MIN_ZONE_MINUTES, min(MAX_ZONE_MINUTES, int(minutes)))
@@ -1227,9 +1243,7 @@ class ScheduleRunner:
         if zone_minutes:
             unknown = set(zone_minutes) - set(zone_entity_ids(self.config))
             if unknown:
-                raise HomeAssistantError(
-                    f"{', '.join(sorted(unknown))} is not a zone of {self.entry.title}"
-                )
+                raise self._error("zone_not_in_schedule", zone=", ".join(sorted(unknown)))
             zones = [
                 (
                     entity_id,
@@ -1248,9 +1262,9 @@ class ScheduleRunner:
     async def async_run_zone(self, entity_id: str, minutes: int) -> None:
         """Water one of this schedule's zones now, ignoring conditions and skip_next."""
         if self.running:
-            raise HomeAssistantError(f"{self.entry.title} is already running")
+            raise self._error("already_running")
         if entity_id not in zone_entity_ids(self.config):
-            raise HomeAssistantError(f"{entity_id} is not a zone of {self.entry.title}")
+            raise self._error("zone_not_in_schedule", zone=entity_id)
         duration = timedelta(minutes=max(MIN_ZONE_MINUTES, min(MAX_ZONE_MINUTES, int(minutes))))
         self._start_run([(entity_id, duration)], {"manual": True, "zone": entity_id}, manual=True)
 
@@ -1311,9 +1325,9 @@ class ScheduleRunner:
         try:
             value = float(hours)
         except (TypeError, ValueError) as err:
-            raise HomeAssistantError(f"Invalid rain delay: {hours!r}") from err
+            raise self._error("invalid_rain_delay", hours=repr(hours)) from err
         if not math.isfinite(value):
-            raise HomeAssistantError(f"Invalid rain delay: {hours!r}")
+            raise self._error("invalid_rain_delay", hours=repr(hours))
         value = max(0.0, min(float(MAX_RAIN_DELAY_HOURS), value))
 
         self._cancel_rain_delay_timer()
@@ -1369,7 +1383,7 @@ class ScheduleRunner:
                 zone[CONF_ZONE_MINUTES] = value
                 break
         else:
-            raise HomeAssistantError(f"{entity_id} is not a zone of {self.entry.title}")
+            raise self._error("zone_not_in_schedule", zone=entity_id)
 
         new_config = {**current, CONF_ZONES: zones}
         # Update the runner first so the entry update listener sees matching
@@ -1560,6 +1574,14 @@ class ScheduleRunner:
             name=f"{DOMAIN} notify {self.entry.entry_id}",
         )
 
+    def _error(self, translation_key: str, **placeholders: str) -> HomeAssistantError:
+        """A translated error about this schedule; `name` is filled in."""
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key=translation_key,
+            translation_placeholders={"name": self.entry.title, **placeholders},
+        )
+
     @callback
     def _notify(self) -> None:
         for update_callback in list(self._listeners):
@@ -1672,13 +1694,6 @@ def _skip_record(status: Status, details: Mapping[str, Any]) -> dict[str, Any]:
 
 def _rain_sensors(config: Mapping[str, Any]) -> list[str]:
     """Rain sensors from config: rain_sensors, else the v0.1 single rain_sensor."""
-    try:
-        from .conditions import resolve_rain_sensors  # noqa: PLC0415 — v0.2 helper
-    except ImportError:
-        sensors = config.get(CONF_RAIN_SENSORS) or (
-            [config[CONF_RAIN_SENSOR]] if config.get(CONF_RAIN_SENSOR) else []
-        )
-        return [entity_id for entity_id in sensors if entity_id]
     return list(resolve_rain_sensors(config))
 
 

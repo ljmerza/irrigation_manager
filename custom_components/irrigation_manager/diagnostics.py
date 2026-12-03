@@ -1,10 +1,10 @@
 """Config entry diagnostics: config, runner state, history and zone drivers."""
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from .const import (
@@ -16,12 +16,15 @@ from .const import (
 )
 from .drivers import async_get_driver
 
+if TYPE_CHECKING:
+    from . import IrrigationConfigEntry
+
 # Notify service and entity names usually carry a person's or phone's name.
 TO_REDACT = {CONF_AI_NOTIFY_SERVICE, CONF_NOTIFY_SERVICES, CONF_NOTIFY_ENTITIES}
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: IrrigationConfigEntry
 ) -> dict[str, Any]:
     """Diagnostics for one schedule."""
     config = merged_config(entry)

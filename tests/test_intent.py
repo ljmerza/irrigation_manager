@@ -23,6 +23,7 @@ from custom_components.irrigation_manager.scheduler import Occurrence
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import intent
 from homeassistant.setup import async_setup_component
 
@@ -289,3 +290,39 @@ async def test_exposure_check_applies_only_to_run_now(hass: HomeAssistant) -> No
 
     runner.async_stop_run.assert_awaited_once_with()
     assert response.speech["plain"]["speech"] == "Stopped watering Garden Bed."
+
+
+async def test_run_now_without_zones(hass: HomeAssistant) -> None:
+    runner = add_schedule(hass, "Garden Bed")
+    runner.config = {CONF_ZONES: []}
+
+    assert await handle(hass, INTENT_RUN_NOW, name="Garden Bed") == "Garden Bed has no zones."
+    runner.async_run_now.assert_not_awaited()
+
+
+async def test_run_now_failure_is_spoken_with_the_schedule_name(hass: HomeAssistant) -> None:
+    runner = add_schedule(hass, "Garden Bed")
+    runner.async_run_now.side_effect = HomeAssistantError("Zone A didn't open")
+
+    with pytest.raises(intent.IntentHandleError, match="Garden Bed: Zone A didn't open"):
+        await handle(hass, INTENT_RUN_NOW, name="Garden Bed")
+
+    # Intent errors pass through unchanged.
+    runner.async_run_now.side_effect = intent.IntentHandleError("busy")
+    with pytest.raises(intent.IntentHandleError, match="^busy$"):
+        await handle(hass, INTENT_RUN_NOW, name="Garden Bed")
+
+
+async def test_run_now_without_exposure_settings_is_allowed(hass: HomeAssistant) -> None:
+    runner = add_schedule(hass, "Garden Bed")
+    with patch(
+        "custom_components.irrigation_manager.intent.async_should_expose", side_effect=KeyError
+    ):
+        await intent.async_handle(
+            hass,
+            "conversation",
+            INTENT_RUN_NOW,
+            {"name": {"value": "Garden Bed"}},
+            assistant="conversation",
+        )
+    runner.async_run_now.assert_awaited_once_with(None)

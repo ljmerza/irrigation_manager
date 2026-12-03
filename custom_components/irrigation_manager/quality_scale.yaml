@@ -1,0 +1,118 @@
+rules:
+  # Bronze
+  action-setup: done
+  appropriate-polling:
+    status: exempt
+    comment: |
+      Nothing polls. Entities are written when the schedule's runner changes
+      state, and conditions are read once at each start.
+  brands: done
+  common-modules: done
+  config-flow-test-coverage: done
+  config-flow: done
+  dependency-transparency:
+    status: exempt
+    comment: No requirements; the integration only calls Home Assistant actions.
+  docs-actions: done
+  docs-conditions: done
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers: done
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure:
+    status: exempt
+    comment: |
+      Nothing to connect to. A schedule is local configuration; the flow
+      validates every field and only offers valve and switch entities as zones.
+  test-before-setup:
+    status: exempt
+    comment: |
+      Nothing to connect to. Setup loads the schedule's own storage. A zone
+      entity that no longer exists raises a repair issue instead of failing
+      setup, so the schedule's other zones keep watering.
+  unique-config-entry:
+    status: exempt
+    comment: |
+      Each entry is a user-defined schedule, not a device or account, and
+      several are expected. The flow refuses a name another schedule has.
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: exempt
+    comment: |
+      Entities show the schedule's own state, kept in memory and in storage.
+      There is no device or service behind them that can become unreachable.
+  integration-owner: done
+  log-when-unavailable:
+    status: exempt
+    comment: |
+      No device or service connection that can drop. A zone that fails to
+      open or close is logged and recorded on the run.
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: No authentication.
+  test-coverage: done
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery-update-info:
+    status: exempt
+    comment: Schedules are user-defined; there is nothing on the network to discover.
+  discovery:
+    status: exempt
+    comment: Schedules are user-defined; there is nothing on the network to discover.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: |
+      Each entry has exactly one device, the schedule, created with the entry.
+      The per-zone run time numbers follow the zone set: the entry reloads
+      when its zones change and removes numbers for zones that left.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: exempt
+    comment: |
+      Every entity is one of the schedule's controls or its main state (status,
+      next run, last run, current zone, rain delay, problem); none is noisy or
+      rarely used.
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow:
+    status: exempt
+    comment: |
+      No connection settings such as a host or credentials. Every schedule
+      setting, the name included, is changed in the options flow, which walks
+      the same steps as setup.
+  repair-issues: done
+  stale-devices:
+    status: exempt
+    comment: |
+      One device per entry, the schedule itself. It is removed with the entry
+      and can't go stale.
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: No external library; zones and conditions go through Home Assistant actions and state.
+  inject-websession:
+    status: exempt
+    comment: Makes no HTTP requests of its own.
+  strict-typing: done

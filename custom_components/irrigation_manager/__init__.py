@@ -23,7 +23,7 @@ from homeassistant.helpers.dispatcher import (
 )
 from homeassistant.helpers.typing import ConfigType
 
-from . import panel, websocket_api
+from . import issues, panel, websocket_api
 from .const import DOMAIN, SIGNAL_SCHEDULES_CHANGED, merged_config, zone_entity_ids
 from .runner import ScheduleRunner, get_schedule_device
 from .services import async_setup_services
@@ -57,6 +57,21 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: IrrigationConfigEntry) -> bool:
+    """Move a schedule stored by an older version to where this one keeps it."""
+    if entry.version > 1:
+        # Made by a newer version of the integration; it can't be read here.
+        return False
+    if entry.minor_version < 2:
+        # 1.1 stored the schedule in entry.data, with later edits in
+        # entry.options. 1.2 keeps all of it in entry.options. merged_config
+        # reads both, so a downgrade still finds the schedule.
+        hass.config_entries.async_update_entry(
+            entry, data={}, options=merged_config(entry), minor_version=2
+        )
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: IrrigationConfigEntry) -> bool:
     """Set up a schedule from a config entry."""
     runner = ScheduleRunner(hass, entry)
@@ -81,6 +96,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: IrrigationConfigEntry) -
         await runner.async_unload()
 
     entry.async_on_unload(hass.async_add_shutdown_job(HassJob(_async_shutdown)))
+    # A repair issue while a zone entity is gone (deleted or renamed).
+    entry.async_on_unload(issues.async_track_zones(hass, entry))
 
     await panel.async_register_panel(hass)
     return True

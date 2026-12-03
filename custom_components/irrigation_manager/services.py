@@ -7,7 +7,7 @@ schedule. The AI services load ai.py on demand.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import voluptuous as vol
 
@@ -56,6 +56,7 @@ from .const import (
 )
 
 if TYPE_CHECKING:
+    from . import IrrigationConfigEntry
     from .runner import ScheduleRunner
 
 DEFAULT_REPORT_DAYS = 7
@@ -69,7 +70,7 @@ def _finite(value: float) -> float:
     return value
 
 
-_ENTRY_ID = {vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string}
+_ENTRY_ID: dict[vol.Marker, Any] = {vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string}
 _MINUTES = vol.All(vol.Coerce(int), vol.Range(min=MIN_ZONE_MINUTES, max=MAX_ZONE_MINUTES))
 
 RUN_NOW_SCHEMA = vol.Schema({**_ENTRY_ID, vol.Optional(ATTR_MINUTES): _MINUTES})
@@ -167,7 +168,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def _get_history(call: ServiceCall) -> ServiceResponse:
         runner = _runner_for_call(hass, call)
-        return {"history": runner.history(call.data.get(ATTR_LIMIT))}
+        response: dict[str, Any] = {"history": runner.history(call.data.get(ATTR_LIMIT))}
+        return response
 
     async def _pause_all(call: ServiceCall) -> None:
         for runner in async_loaded_runners(hass):
@@ -231,7 +233,7 @@ async def async_run_now(runner: ScheduleRunner, minutes: int | None = None) -> N
 def async_loaded_runners(hass: HomeAssistant) -> list[ScheduleRunner]:
     """Runners of every loaded schedule."""
     return [
-        entry.runtime_data
+        cast("IrrigationConfigEntry", entry).runtime_data
         for entry in hass.config_entries.async_entries(DOMAIN)
         if entry.state is ConfigEntryState.LOADED
     ]
@@ -263,7 +265,7 @@ def async_runner_for_device(
             and entry.domain == DOMAIN
             and entry.state is ConfigEntryState.LOADED
         ):
-            return entry.runtime_data
+            return cast("IrrigationConfigEntry", entry).runtime_data
     return None
 
 
@@ -292,7 +294,7 @@ def _runner_for_call(hass: HomeAssistant, call: ServiceCall) -> ScheduleRunner:
             translation_key="entry_not_loaded",
             translation_placeholders={"name": entry.title},
         )
-    return entry.runtime_data
+    return cast("IrrigationConfigEntry", entry).runtime_data
 
 
 @callback
