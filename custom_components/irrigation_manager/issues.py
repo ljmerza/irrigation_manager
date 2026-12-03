@@ -17,7 +17,7 @@ from homeassistant.helpers.start import async_at_started
 from .const import DOMAIN, merged_config, zone_entity_ids
 
 if TYPE_CHECKING:
-    from homeassistant.config_entries import ConfigEntry
+    from . import IrrigationConfigEntry
 
 ISSUE_MISSING_ZONES = "missing_zones"
 
@@ -27,7 +27,7 @@ def missing_zones_issue_id(entry_id: str) -> str:
 
 
 @callback
-def async_check_zones(hass: HomeAssistant, entry: ConfigEntry) -> None:
+def async_check_zones(hass: HomeAssistant, entry: IrrigationConfigEntry) -> None:
     """Create or clear the missing-zones issue for `entry`.
 
     A zone counts as missing when it has neither a state nor an entity
@@ -56,7 +56,7 @@ def async_check_zones(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 @callback
-def async_track_zones(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYPE:
+def async_track_zones(hass: HomeAssistant, entry: IrrigationConfigEntry) -> CALLBACK_TYPE:
     """Keep the missing-zones issue current while the entry is loaded.
 
     The returned callback stops tracking and clears the issue; the next setup

@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
-    from homeassistant.config_entries import ConfigEntry
+    from . import IrrigationConfigEntry
 
 DOMAIN: Final = "irrigation_manager"
 
@@ -159,7 +159,7 @@ PANEL_WEBCOMPONENT: Final = "irrigation-manager-panel"
 PANEL_STATIC_URL: Final = f"/{DOMAIN}_static/irrigation-manager-panel.js"
 
 
-def merged_config(entry: ConfigEntry) -> dict[str, Any]:
+def merged_config(entry: IrrigationConfigEntry) -> dict[str, Any]:
     """Effective schedule config: options override data."""
     return {**entry.data, **entry.options}
 

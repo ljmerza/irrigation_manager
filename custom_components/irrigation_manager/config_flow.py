@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING, Any
 import voluptuous as vol
 
 from homeassistant.config_entries import (
-    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -154,6 +153,9 @@ from .const import (
     zone_entity_ids,
 )
 from .scheduler import Frequency, StartMode, ZoneMode
+
+if TYPE_CHECKING:
+    from . import IrrigationConfigEntry
 
 DEFAULT_START_TIME = "06:00:00"
 # conditions.py skips when total >= threshold, so 0 would skip every run.
@@ -1511,7 +1513,9 @@ class IrrigationManagerConfigFlow(ScheduleFlowMixin, ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> IrrigationManagerOptionsFlow:
+    def async_get_options_flow(
+        config_entry: IrrigationConfigEntry,
+    ) -> IrrigationManagerOptionsFlow:
         return IrrigationManagerOptionsFlow()
 
 

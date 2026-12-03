@@ -23,9 +23,8 @@ from datetime import date, datetime, time, timedelta
 from functools import partial
 import logging
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     EVENT_CORE_CONFIG_UPDATE,
     STATE_ON,
@@ -113,6 +112,9 @@ from .scheduler import (
     total_run_duration,
 )
 
+if TYPE_CHECKING:
+    from . import IrrigationConfigEntry
+
 _LOGGER = logging.getLogger(__name__)
 
 # History records included in snapshot(); history() returns up to HISTORY_LIMIT.
@@ -192,7 +194,7 @@ class _ActiveZone:
 class ScheduleRunner:
     """Scheduling, conditions, zone sequencing and state for one schedule."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: IrrigationConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
         self.config: dict[str, Any] = merged_config(entry)

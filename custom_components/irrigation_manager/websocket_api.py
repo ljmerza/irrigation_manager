@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import voluptuous as vol
 
@@ -44,6 +44,7 @@ from .const import (
 from .services import DEFAULT_REPORT_DAYS, MAX_REPORT_DAYS
 
 if TYPE_CHECKING:
+    from . import IrrigationConfigEntry
     from .runner import ScheduleRunner
 
 DATA_WEBSOCKET_REGISTERED = f"{DOMAIN}_websocket_registered"
@@ -94,10 +95,9 @@ def async_setup(hass: HomeAssistant) -> None:
 @callback
 def _runners(hass: HomeAssistant) -> list[ScheduleRunner]:
     runners = [
-        entry.runtime_data
+        cast("IrrigationConfigEntry", entry).runtime_data
         for entry in hass.config_entries.async_entries(DOMAIN)
         if entry.state is ConfigEntryState.LOADED
-        and getattr(entry, "runtime_data", None) is not None
     ]
     return sorted(runners, key=lambda runner: (runner.entry.title.casefold(), runner.entry.entry_id))
 
@@ -117,14 +117,12 @@ def _get_runner(
         entry is None
         or entry.domain != DOMAIN
         or entry.state is not ConfigEntryState.LOADED
-        or getattr(entry, "runtime_data", None) is None
     ):
         connection.send_error(
             msg["id"], websocket_api.ERR_NOT_FOUND, "Schedule not found or not loaded"
         )
         return None
-    runner: ScheduleRunner = entry.runtime_data
-    return runner
+    return cast("IrrigationConfigEntry", entry).runtime_data
 
 
 async def _async_action(

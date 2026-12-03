@@ -7,7 +7,7 @@ schedule. The AI services load ai.py on demand.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import voluptuous as vol
 
@@ -56,6 +56,7 @@ from .const import (
 )
 
 if TYPE_CHECKING:
+    from . import IrrigationConfigEntry
     from .runner import ScheduleRunner
 
 DEFAULT_REPORT_DAYS = 7
@@ -232,7 +233,7 @@ async def async_run_now(runner: ScheduleRunner, minutes: int | None = None) -> N
 def async_loaded_runners(hass: HomeAssistant) -> list[ScheduleRunner]:
     """Runners of every loaded schedule."""
     return [
-        entry.runtime_data
+        cast("IrrigationConfigEntry", entry).runtime_data
         for entry in hass.config_entries.async_entries(DOMAIN)
         if entry.state is ConfigEntryState.LOADED
     ]
@@ -264,8 +265,7 @@ def async_runner_for_device(
             and entry.domain == DOMAIN
             and entry.state is ConfigEntryState.LOADED
         ):
-            runner: ScheduleRunner = entry.runtime_data
-            return runner
+            return cast("IrrigationConfigEntry", entry).runtime_data
     return None
 
 
@@ -294,8 +294,7 @@ def _runner_for_call(hass: HomeAssistant, call: ServiceCall) -> ScheduleRunner:
             translation_key="entry_not_loaded",
             translation_placeholders={"name": entry.title},
         )
-    runner: ScheduleRunner = entry.runtime_data
-    return runner
+    return cast("IrrigationConfigEntry", entry).runtime_data
 
 
 @callback
