@@ -24,11 +24,16 @@ warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]
 files = ["custom_components/irrigation_manager"]
 
-# Home Assistant's own mypy config doesn't set no_implicit_reexport, and its
-# packages re-export names (websocket_api.async_response, weather.DOMAIN)
-# without __all__. Treat them the way core's type check does.
+# Home Assistant 2025.1.4 (the version requirements_test.txt pins) re-exports
+# these names without __all__, so strict mypy can't see them. Current core
+# declares __all__ in them. Drop this when the pin moves past that.
 [[tool.mypy.overrides]]
-module = ["homeassistant.*"]
+module = [
+    "homeassistant.components.homeassistant.triggers.event",
+    "homeassistant.components.recorder",
+    "homeassistant.components.weather",
+    "homeassistant.components.websocket_api",
+]
 implicit_reexport = true
 
 # Same exclusions as Home Assistant core's coverage config.
