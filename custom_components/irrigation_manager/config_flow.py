@@ -1252,6 +1252,8 @@ class IrrigationManagerConfigFlow(ScheduleFlowMixin, ConfigFlow, domain=DOMAIN):
     """Create a schedule."""
 
     VERSION = 1
+    # 1.2: the schedule is stored in entry.options; 1.1 kept it in entry.data.
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         super().__init__()
@@ -1481,7 +1483,13 @@ class IrrigationManagerConfigFlow(ScheduleFlowMixin, ConfigFlow, domain=DOMAIN):
     async def _async_finish(self) -> ConfigFlowResult:
         if self._bhyve_switch is not None:
             return await self.async_step_bhyve_disable()
-        return self.async_create_entry(title=self._config[CONF_NAME], data=self._config)
+        return self._async_create_schedule()
+
+    def _async_create_schedule(self) -> ConfigFlowResult:
+        # A schedule has no connection settings, so all of it is an option.
+        return self.async_create_entry(
+            title=self._config[CONF_NAME], data={}, options=self._config
+        )
 
     async def async_step_bhyve_disable(
         self, user_input: dict[str, Any] | None = None
@@ -1497,9 +1505,7 @@ class IrrigationManagerConfigFlow(ScheduleFlowMixin, ConfigFlow, domain=DOMAIN):
                     errors["base"] = "disable_failed"
                     placeholders["error"] = str(err)
             if not errors:
-                return self.async_create_entry(
-                    title=self._config[CONF_NAME], data=self._config
-                )
+                return self._async_create_schedule()
 
         schema = vol.Schema(
             {vol.Required(FIELD_DISABLE_PROGRAM, default=False): BooleanSelector()}

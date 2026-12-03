@@ -1,8 +1,9 @@
 """Constants and the shared config/runtime contract for Irrigation Manager.
 
-One config entry per schedule; the entry title is the schedule name. The config
-flow stores the schedule in entry.data and the options flow writes the full set
-to entry.options. Read the effective config with ``merged_config(entry)``.
+One config entry per schedule; the entry title is the schedule name. The
+schedule is stored in entry.options; entries made before config entry version
+1.2 kept it in entry.data until async_migrate_entry moved it. Read the
+effective config with ``merged_config(entry)``.
 
 Modules may append constants at the end of this file under a comment naming the
 module. Don't change existing names or values — other modules depend on them.

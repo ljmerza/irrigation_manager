@@ -57,6 +57,21 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: IrrigationConfigEntry) -> bool:
+    """Move a schedule stored by an older version to where this one keeps it."""
+    if entry.version > 1:
+        # Made by a newer version of the integration; it can't be read here.
+        return False
+    if entry.minor_version < 2:
+        # 1.1 stored the schedule in entry.data, with later edits in
+        # entry.options. 1.2 keeps all of it in entry.options. merged_config
+        # reads both, so a downgrade still finds the schedule.
+        hass.config_entries.async_update_entry(
+            entry, data={}, options=merged_config(entry), minor_version=2
+        )
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: IrrigationConfigEntry) -> bool:
     """Set up a schedule from a config entry."""
     runner = ScheduleRunner(hass, entry)
