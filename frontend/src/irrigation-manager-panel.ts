@@ -3,7 +3,7 @@
 // flows; this panel links to them.
 
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
+import { property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
 import {
@@ -89,7 +89,6 @@ const navigate = (path: string): void => {
   window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
 };
 
-@customElement("irrigation-manager-panel")
 export class IrrigationManagerPanel extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 
@@ -1052,4 +1051,9 @@ declare global {
   interface HTMLElementTagNameMap {
     "irrigation-manager-panel": IrrigationManagerPanel;
   }
+}
+
+// Guard against a second copy of the bundle (e.g. a cached module URL) throwing on define.
+if (!customElements.get("irrigation-manager-panel")) {
+  customElements.define("irrigation-manager-panel", IrrigationManagerPanel);
 }
