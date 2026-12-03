@@ -1276,3 +1276,105 @@ class TestV2WithRecorder:
         assert (result.details["source"], result.details["average"], result.triggered) == (
             "state", 7.5, True
         )
+
+
+# --- errors and odd values ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("check", "config", "reason"),
+    [
+        (
+            async_check_rain,
+            {CONF_RAIN_SENSOR: "sensor.rain", CONF_RAIN_THRESHOLD: "lots"},
+            "error reading rain sensor",
+        ),
+        (async_check_rain, {CONF_RAIN_THRESHOLD: 0.1}, "no rain sensor configured"),
+        (
+            async_check_forecast,
+            {CONF_WEATHER_ENTITY: "weather.home", CONF_FORECAST_HOURS: "soon"},
+            "error reading forecast",
+        ),
+        (async_check_forecast, {CONF_FORECAST_PROBABILITY: 50}, "no weather entity configured"),
+        (
+            async_check_temperature,
+            {CONF_TEMPERATURE_MIN: 2, CONF_TEMPERATURE_FORECAST_HOURS: "soon"},
+            "error reading temperature",
+        ),
+        (
+            async_check_wind,
+            {CONF_WIND_SENSOR: "sensor.wind", CONF_WIND_MAX: 10, CONF_WIND_MINUTES: "half"},
+            "error reading wind sensor",
+        ),
+    ],
+)
+async def test_check_errors_make_the_condition_unavailable(
+    hass: HomeAssistant, check: Any, config: dict[str, Any], reason: str
+) -> None:
+    result = await check(hass, config, NOW)
+    assert (result.triggered, result.available, result.details["reason"]) == (
+        False,
+        False,
+        reason,
+    )
+
+
+async def test_moisture_error_is_unavailable(hass: HomeAssistant) -> None:
+    result = check_moisture(
+        hass, {CONF_MOISTURE_SENSORS: ["sensor.a"], CONF_MOISTURE_THRESHOLD: "dry"}
+    )
+    assert (result.available, result.details["reason"]) == (
+        False,
+        "error reading moisture sensors",
+    )
+
+
+async def test_station_totals_without_recorder_are_unknown(hass: HomeAssistant) -> None:
+    totals = await async_station_rain_totals(
+        hass, ["sensor.rain"], NOW - timedelta(hours=24), NOW
+    )
+    assert totals == {"sensor.rain": None}
+
+
+async def test_temperature_forecast_errors_are_reported_per_entity(
+    hass: HomeAssistant,
+) -> None:
+    hass.states.async_set("sensor.station_temp", "10", {"unit_of_measurement": "°C"})
+    config = {
+        CONF_TEMPERATURE_SENSOR: "sensor.station_temp",
+        CONF_TEMPERATURE_MIN: 2,
+        CONF_WEATHER_ENTITIES: ["weather.one", "weather.two"],
+    }
+    with patch.object(
+        conditions,
+        "_async_get_forecast",
+        side_effect=[conditions._ForecastUnavailable("no forecast"), RuntimeError("boom")],
+    ):
+        result = await async_check_temperature(hass, config, NOW)
+    assert result.details["forecast"] == {
+        "weather.one": {"low": None, "reason": "no forecast"},
+        "weather.two": {"low": None, "reason": "error reading forecast"},
+    }
+    # The current reading still decides.
+    assert (result.available, result.triggered) == (True, False)
+
+
+def test_unknown_modes_fall_back_to_defaults() -> None:
+    assert conditions._moisture_mode({CONF_MOISTURE_MODE: "sometimes"}) == "skip"
+    assert conditions._moisture_unavailable({CONF_MOISTURE_UNAVAILABLE: "maybe"}) == "water"
+
+
+def test_unit_conversion_failure_keeps_the_value(caplog: pytest.LogCaptureFixture) -> None:
+    converter = MagicMock()
+    converter.convert.side_effect = ValueError("unknown unit")
+    assert conditions._convert(converter, 5.0, "furlongs", "mm") == 5.0
+    assert "Can't convert 5.0 from furlongs to mm" in caplog.text
+
+
+def test_parse_time_accepts_datetimes_and_iso_strings() -> None:
+    aware = datetime(2026, 9, 13, 6, 0, tzinfo=UTC)
+    assert conditions._parse_time(aware) == aware
+    assert conditions._parse_time(datetime(2026, 9, 13, 6, 0)) == aware  # naive is UTC
+    assert conditions._parse_time("2026-09-13T02:00:00-04:00") == aware
+    assert conditions._parse_time("not a time") is None
+    assert conditions._parse_time(42) is None

@@ -51,7 +51,7 @@ from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 
 from . import notifications
-from .conditions import Decision, async_decide
+from .conditions import Decision, async_decide, resolve_rain_sensors
 from .const import (
     CONF_ANCHOR,
     CONF_FREQUENCY,
@@ -62,8 +62,6 @@ from .const import (
     CONF_OCCUPANCY_MAX_DELAY,
     CONF_OCCUPANCY_STOP_DURING_RUN,
     CONF_RAIN_DELAY_AUTO_HOURS,
-    CONF_RAIN_SENSOR,
-    CONF_RAIN_SENSORS,
     CONF_RAIN_STOP_AMOUNT,
     CONF_RAIN_STOP_DURING_RUN,
     CONF_SKIP_CONDITIONS,
@@ -1696,13 +1694,6 @@ def _skip_record(status: Status, details: Mapping[str, Any]) -> dict[str, Any]:
 
 def _rain_sensors(config: Mapping[str, Any]) -> list[str]:
     """Rain sensors from config: rain_sensors, else the v0.1 single rain_sensor."""
-    try:
-        from .conditions import resolve_rain_sensors  # noqa: PLC0415 — v0.2 helper
-    except ImportError:
-        sensors = config.get(CONF_RAIN_SENSORS) or (
-            [config[CONF_RAIN_SENSOR]] if config.get(CONF_RAIN_SENSOR) else []
-        )
-        return [entity_id for entity_id in sensors if entity_id]
     return list(resolve_rain_sensors(config))
 
 

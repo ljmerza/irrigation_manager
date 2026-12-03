@@ -11,7 +11,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from datetime import date, datetime, time, timedelta
 import itertools
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from freezegun.api import FrozenDateTimeFactory
@@ -66,11 +66,13 @@ from custom_components.irrigation_manager.const import (
 )
 from custom_components.irrigation_manager.notifications import (
     _SKIP_REASONS,
+    async_send_run_notification,
     ended_message,
     skipped_message,
 )
 from custom_components.irrigation_manager.runner import (
     ScheduleRunner,
+    get_schedule_device,
     schedule_from_config,
     zone_durations,
 )
@@ -2120,6 +2122,32 @@ def test_ended_messages_for_early_stops_and_interruptions(hass: HomeAssistant) -
     )
 
 
+def test_error_message_for_a_run_that_stopped_early(hass: HomeAssistant) -> None:
+    hass.states.async_set(ZONE_A, "open", {"friendly_name": "Deck"})
+    results = [{"entity_id": ZONE_A, "error": "close failed"}, {"entity_id": ZONE_B}]
+    assert ended_message(
+        hass, NotifyEvent.RUN_ERROR, Status.STOPPED_RAIN, results, [], 3
+    ) == "Watering error.\nThe run stopped early (rain started).\nDeck: close failed"
+
+
+async def test_failing_notify_entity_does_not_block_the_others(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    calls: list[str] = []
+
+    async def _send(call: ServiceCall) -> None:
+        if call.data["entity_id"] == "notify.broken":
+            raise HomeAssistantError("offline")
+        calls.append(call.data["entity_id"])
+
+    hass.services.async_register("notify", "send_message", _send)
+    config = {CONF_NOTIFY_ENTITIES: ["notify.broken", "notify.kitchen_display"]}
+    await async_send_run_notification(hass, config, "entry1", title="Front lawn", message="Hi")
+
+    assert calls == ["notify.kitchen_display"]
+    assert "Front lawn: notification to notify.broken failed: offline" in caplog.text
+
+
 async def test_condition_skip_notifies_with_the_reason(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, calls, decide, make_runner
 ) -> None:
@@ -2166,3 +2194,116 @@ def test_every_skip_status_has_its_own_reason() -> None:
             assert skipped_message(status) in {
                 f"Skipped watering ({reason})." for reason in _SKIP_REASONS.values()
             }, status
+
+
+# --- edge cases -------------------------------------------------------------------
+
+
+def test_schedule_device_lookup_by_identifier() -> None:
+    """Home Assistant 2026.9+ looks the device up by identifier."""
+    device = object()
+    registry = MagicMock(spec=["async_get_device_by_identifier", "async_get_device"])
+    registry.async_get_device_by_identifier.return_value = device
+
+    assert get_schedule_device(registry, "entry1") is device
+    registry.async_get_device_by_identifier.assert_called_once_with((DOMAIN, "entry1"), "entry1")
+    registry.async_get_device.assert_not_called()
+
+
+async def test_restore_unknown_status_and_expired_rain_delay(
+    hass: HomeAssistant, hass_storage: dict[str, Any], calls, decide, make_runner
+) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, title="Front lawn", data=make_config())
+    entry.add_to_hass(hass)
+    seed_store(
+        hass_storage,
+        entry,
+        {"status": "watering_harder", "rain_delay_until": local(2026, 9, 13, 5).isoformat()},
+    )
+    runner = await make_runner(entry=entry)
+    assert runner.status is Status.IDLE
+    assert runner.rain_delay_until is None
+
+
+async def test_repeated_enable_and_pause_change_nothing(
+    hass: HomeAssistant, calls, decide, make_runner
+) -> None:
+    runner = await make_runner()
+    events = async_capture_events(hass, EVENT_IRRIGATION)
+    await runner.async_set_enabled(True)
+    await runner.async_set_paused(False)
+    await settle(hass)
+    assert events == []
+    assert (runner.enabled, runner.paused, runner.status) == (True, False, Status.IDLE)
+
+
+async def test_run_finishing_while_disabled_ends_disabled(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, calls, decide, make_runner
+) -> None:
+    runner = await make_runner()
+    await runner.async_run_now()
+    await settle(hass)
+    await runner.async_set_enabled(False)
+    assert runner.running
+
+    await advance_to(hass, freezer, local(2026, 9, 14, 5, 10))
+    await advance_to(hass, freezer, local(2026, 9, 14, 5, 15))
+    assert not runner.running
+    assert runner.status is Status.DISABLED
+
+
+async def test_invalid_schedule_config_schedules_nothing(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, calls, decide, make_runner
+) -> None:
+    runner = await make_runner(make_config(**{CONF_FREQUENCY: "fortnightly"}))
+    assert runner.next_occurrence is None
+    assert "Front lawn: invalid schedule config" in caplog.text
+
+
+async def test_automatic_rain_delay_never_shortens_a_longer_one(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, calls, decide, make_runner
+) -> None:
+    runner = await make_runner(make_config(**{CONF_RAIN_DELAY_AUTO_HOURS: 24}))
+
+    async def _decide(*args: Any, **kwargs: Any) -> Decision:
+        # A 3-day rain delay is set by hand while the conditions are checked.
+        await runner.async_set_rain_delay(72)
+        return Decision(water=False, status=Status.SKIPPED_RAIN)
+
+    decide.side_effect = _decide
+    await advance_to(hass, freezer, local(2026, 9, 14, 6))
+    assert runner.status is Status.SKIPPED_RAIN
+    assert runner.rain_delay_until == local(2026, 9, 17, 6)
+
+
+async def test_watchers_ignore_readings_they_cant_use(
+    hass: HomeAssistant, calls, decide, make_runner, subscriptions
+) -> None:
+    hass.states.async_set(RAIN, "1.00")
+    hass.states.async_set(PERSON, "on")
+    runner = await make_runner(
+        make_config(
+            **{
+                CONF_RAIN_STOP_DURING_RUN: True,
+                CONF_RAIN_SENSORS: [RAIN],
+                CONF_RAIN_STOP_AMOUNT: 0.05,
+                CONF_OCCUPANCY_STOP_DURING_RUN: True,
+                CONF_OCCUPANCY_ENTITIES: [PERSON],
+            }
+        )
+    )
+    await runner.async_run_now()
+    await settle(hass)
+
+    # A rain reading that isn't a number, an occupancy entity that stays on
+    # (only a change to on stops the run) or goes off: the run continues.
+    hass.states.async_set(RAIN, "unknown")
+    hass.states.async_set(PERSON, "on", {"changed": True})
+    hass.states.async_set(PERSON, "off")
+    await settle(hass)
+    assert runner.running
+
+    await runner.async_stop_run()
+    await settle(hass)
+    assert not runner.running
+
