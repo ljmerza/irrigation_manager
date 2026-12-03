@@ -2,6 +2,20 @@
 
 Notable changes to Irrigation Manager. Versions follow semantic versioning; the release workflow sets `manifest.json`'s version from the release tag.
 
+## [0.7.0] — 2026-12-03
+
+Meets the platinum tier of Home Assistant's integration quality scale.
+
+### Added
+- A repair issue, **<name> waters zones that no longer exist**, when a schedule's zone entity is deleted or renamed. It points you to **Configure** and clears once the zones exist again.
+- Help text under every field in the setup and options steps.
+- Icons for the buttons, run time numbers, schedule sensors, enabled switch and every service. The status sensor's icon follows its state (rain, wind, occupancy, error, paused and so on).
+
+### Changed
+- A schedule's settings are stored in the entry's options instead of its data. Existing schedules are migrated the first time they load. Entry IDs, unique IDs and entity IDs don't change.
+- Errors from run now, run zone, rain delay, the run time numbers, the zone drivers, AI task calls and the B-Hyve program switch are translated. Two messages were reworded, and most others only gained a trailing period.
+- The per-zone run time numbers are duration entities. Their entity IDs don't change.
+
 ## [0.6.1] — 2026-10-19
 
 Only offers the imports when there is something to import.
