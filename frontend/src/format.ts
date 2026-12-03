@@ -10,6 +10,7 @@ export interface DetailLine {
   tone?: Tone;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped JSON from HA/backend
 type Details = Record<string, any> | undefined;
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]; // backend: 0=Mon
@@ -346,6 +347,7 @@ export const conditionLines = (hass: HomeAssistant, config: ScheduleConfig): str
   return lines;
 };
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped JSON from HA/backend
 const unavailable = (label: string, details: Record<string, any>): DetailLine => ({
   text: `${label}: no data${details.reason ? ` (${details.reason})` : ""}`,
   tone: "muted",

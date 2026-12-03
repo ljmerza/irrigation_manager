@@ -78,7 +78,8 @@ const errorMessage = (err: unknown): string => {
 };
 
 const without = <T>(record: Record<string, T>, key: string): Record<string, T> => {
-  const { [key]: _removed, ...rest } = record;
+  const rest = { ...record };
+  delete rest[key];
   return rest;
 };
 
@@ -794,7 +795,7 @@ export class IrrigationManagerPanel extends LitElement {
       const result = await this.hass.callWS<SchedulesMessage>({ type: `${DOMAIN}/schedules` });
       this._schedules = result.schedules;
       this._loadError = undefined;
-    } catch (_err) {
+    } catch {
       // Load errors surface through the subscription.
     }
   }

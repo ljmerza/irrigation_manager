@@ -3,6 +3,7 @@
 export interface HassEntity {
   entity_id: string;
   state: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped JSON from HA/backend
   attributes: Record<string, any>;
 }
 
@@ -11,8 +12,8 @@ export interface HassConnection {
     callback: (message: T) => void,
     subscribeMessage: Record<string, unknown>
   ): Promise<() => Promise<void>>;
-  addEventListener(event: string, listener: (...args: any[]) => void): void;
-  removeEventListener(event: string, listener: (...args: any[]) => void): void;
+  addEventListener(event: string, listener: (...args: unknown[]) => void): void;
+  removeEventListener(event: string, listener: (...args: unknown[]) => void): void;
 }
 
 export interface HassLocale {
@@ -119,6 +120,7 @@ export interface HistoryRecord {
   started?: string | null;
   zones?: ZoneResult[];
   total_minutes?: number;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped JSON from HA/backend
   details?: Record<string, any>;
 }
 
@@ -142,6 +144,7 @@ export interface Schedule {
   last_run_total_minutes: number | null;
   last_watering_end?: string | null;
   last_status_at: string | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped JSON from HA/backend
   last_details: Record<string, any>;
   zone_results: ZoneResult[];
   history?: HistoryRecord[];
@@ -161,6 +164,7 @@ export interface Evaluation {
   decision: {
     water: boolean;
     status: string | null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped JSON from HA/backend
     details: Record<string, any>;
     retry: boolean;
   };
