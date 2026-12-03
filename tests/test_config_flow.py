@@ -404,6 +404,19 @@ async def skip_notifications(
     return await submit(hass, result, {})
 
 
+async def finish_with_defaults(
+    hass: HomeAssistant, result: dict[str, Any], submit: Any = configure
+) -> dict[str, Any]:
+    """Accept every remaining step's defaults until the flow saves."""
+    for _ in range(20):
+        if result["type"] is not FlowResultType.FORM:
+            break
+        result = await submit(hass, result, {})
+        assert not result.get("errors"), (result["step_id"], result["errors"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    return result
+
+
 async def walk_to_conditions(
     hass: HomeAssistant,
     result: dict[str, Any],
@@ -609,6 +622,12 @@ async def test_hourly_validation(hass: HomeAssistant) -> None:
                 result,
                 {"interval_hours": hours, "window_start": "06:00", "window_end": "18:00"},
             )
+
+    result = await configure(
+        hass, result, {"interval_hours": 4, "window_start": "06:00", "window_end": "18:00"}
+    )
+    result = await finish_with_defaults(hass, result)
+    assert (saved(result)["interval_hours"], saved(result)["window_end"]) == (4, "18:00:00")
 
 
 def without_conditions(config: dict[str, Any], *keep: str) -> dict[str, Any]:
@@ -852,11 +871,27 @@ async def test_duplicate_name_rejected_case_insensitive(hass: HomeAssistant) -> 
     assert result["step_id"] == "name"
     assert result["errors"] == {"name": "name_exists"}
 
+    # Another name goes through; the duplicate was never added.
+    result = await configure(hass, result, {"name": "Back lawn"})
+    result = await walk_to_conditions(hass, result, configure)
+    result = await finish_with_defaults(hass, result)
+    assert result["title"] == "Back lawn"
+    assert saved(result)["name"] == "Back lawn"
+    assert sorted(entry.title for entry in hass.config_entries.async_entries(DOMAIN)) == [
+        "Back lawn",
+        "Front Lawn",
+    ]
+
 
 async def test_blank_name_rejected(hass: HomeAssistant) -> None:
     result = await start_create(hass)
     result = await configure(hass, result, {"name": "   "})
     assert result["errors"] == {"name": "name_required"}
+
+    result = await configure(hass, result, {"name": "Front lawn"})
+    result = await walk_to_conditions(hass, result, configure)
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["name"] == "Front lawn"
 
 
 async def test_no_zones_rejected(hass: HomeAssistant) -> None:
@@ -866,6 +901,10 @@ async def test_no_zones_rejected(hass: HomeAssistant) -> None:
     assert result["step_id"] == "zones"
     assert result["errors"] == {"zones": "no_zones"}
 
+    result = await walk_to_conditions(hass, result, configure)
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["zones"] == [{"entity_id": "valve.deck_zone", "minutes": 10}]
+
 
 async def test_nan_zone_minutes_rejected(hass: HomeAssistant) -> None:
     result = await start_create(hass)
@@ -874,6 +913,11 @@ async def test_nan_zone_minutes_rejected(hass: HomeAssistant) -> None:
     result = await configure(hass, result, {"valve.deck_zone": float("nan")})
     assert result["step_id"] == "zone_minutes"
     assert result["errors"] == {"valve.deck_zone": "number_invalid"}
+
+    result = await configure(hass, result, {"valve.deck_zone": 12})
+    assert result["step_id"] == "frequency"
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["zones"] == [{"entity_id": "valve.deck_zone", "minutes": 12}]
 
 
 async def test_no_weekdays_rejected(hass: HomeAssistant) -> None:
@@ -886,6 +930,11 @@ async def test_no_weekdays_rejected(hass: HomeAssistant) -> None:
     assert result["step_id"] == "weekdays"
     assert result["errors"] == {"weekdays": "no_weekdays"}
 
+    result = await configure(hass, result, {"weekdays": ["1", "3"]})
+    assert result["step_id"] == "start"
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["weekdays"] == [1, 3]
+
 
 async def test_nan_stale_hours_rejected(hass: HomeAssistant) -> None:
     result = await start_create(hass)
@@ -895,6 +944,10 @@ async def test_nan_stale_hours_rejected(hass: HomeAssistant) -> None:
     assert result["step_id"] == "conditions"
     assert result["errors"] == {"stale_hours": "number_invalid"}
 
+    result = await configure(hass, result, {"skip_conditions": [], "stale_hours": 0})
+    result = await finish_with_defaults(hass, result)
+    assert "stale_hours" not in saved(result)
+
 
 async def test_no_moisture_sensors_rejected(hass: HomeAssistant) -> None:
     result, _ = await to_condition_step(hass, "config", "moisture")
@@ -903,6 +956,71 @@ async def test_no_moisture_sensors_rejected(hass: HomeAssistant) -> None:
     )
     assert result["step_id"] == "moisture"
     assert result["errors"] == {"moisture_sensors": "no_moisture_sensors"}
+
+    result = await configure(hass, result, CONDITION_INPUT["moisture"])
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["moisture_sensors"] == ["sensor.a_moisture"]
+
+
+@pytest.mark.parametrize(
+    ("condition", "field"),
+    [
+        ("rain", "rain_hours"),
+        ("rain", "rain_max_hours"),
+        ("rain", "rain_delay_auto_hours"),
+        ("forecast", "forecast_hours"),
+        ("temperature", "temperature_forecast_hours"),
+        ("wind", "wind_minutes"),
+        ("occupancy", "occupancy_max_delay_minutes"),
+    ],
+)
+@pytest.mark.parametrize("flow", ["config", "options"])
+async def test_condition_nan_number_rejected_then_saved(
+    hass: HomeAssistant, flow: str, condition: str, field: str
+) -> None:
+    result, submit = await to_condition_step(hass, flow, condition)
+    result = await submit(hass, result, {**CONDITION_INPUT[condition], field: float("nan")})
+    assert result["step_id"] == condition
+    assert result["errors"] == {field: "number_invalid"}
+
+    result = await submit(hass, result, CONDITION_INPUT[condition])
+    result = await finish_with_defaults(hass, result, submit)
+    assert saved(result)["skip_conditions"] == [condition]
+
+
+async def test_nan_interval_days_rejected(hass: HomeAssistant) -> None:
+    result = await start_create(hass)
+    result = await configure(hass, result, {"name": "Front lawn"})
+    result = await configure(hass, result, {"zones": ["valve.deck_zone"]})
+    result = await configure(hass, result, {"valve.deck_zone": 10})
+    result = await configure(hass, result, {"frequency": "interval"})
+    result = await configure(
+        hass, result, {"interval_days": float("nan"), "anchor": "2026-09-13"}
+    )
+    assert result["step_id"] == "interval"
+    assert result["errors"] == {"interval_days": "number_invalid"}
+
+    result = await configure(hass, result, {"interval_days": 3, "anchor": "2026-09-13"})
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["interval_days"] == 3
+
+
+@pytest.mark.parametrize("mode", ["sunrise", "sunset"])
+async def test_nan_sun_offset_rejected(hass: HomeAssistant, mode: str) -> None:
+    result = await start_create(hass)
+    result = await configure(hass, result, {"name": "Front lawn"})
+    result = await configure(hass, result, {"zones": ["valve.deck_zone"]})
+    result = await configure(hass, result, {"valve.deck_zone": 10})
+    result = await configure(hass, result, {"frequency": "interval"})
+    result = await configure(hass, result, {"interval_days": 2, "anchor": "2026-09-13"})
+    result = await configure(hass, result, {"start_mode": mode})
+    result = await configure(hass, result, {"sun_offset_minutes": float("nan")})
+    assert result["step_id"] == f"start_{mode}"
+    assert result["errors"] == {"sun_offset_minutes": "number_invalid"}
+
+    result = await configure(hass, result, {"sun_offset_minutes": -20})
+    result = await finish_with_defaults(hass, result)
+    assert (saved(result)["start_mode"], saved(result)["sun_offset_minutes"]) == (mode, -20)
 
 
 def rain_input(threshold: float) -> dict[str, Any]:
@@ -1282,7 +1400,23 @@ async def test_import_legacy_threshold_not_stored_without_rain(hass: HomeAssista
         result = await configure(hass, result, {"skip_conditions": []})
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert "rain_threshold" not in result["data"]
+    assert "rain_threshold" not in saved(result)
+
+
+async def test_import_legacy_without_threshold_or_run_time(hass: HomeAssistant) -> None:
+    legacy = deepcopy(LEGACY)
+    legacy["config"].pop("rain_threshold")
+    legacy["zone_minutes"] = None
+    with patch(READ_LEGACY, return_value=legacy):
+        result = await menu(hass, await start_flow(hass), "import_legacy")
+        result = await configure(hass, result, {})
+        result = await configure(hass, result, {})
+        result = await configure(hass, result, {"zones": ["valve.deck_zone"]})
+        # No imported run time: the step's own default.
+        assert schema_default(result, "valve.deck_zone") == 10
+        result = await finish_with_defaults(hass, result)
+    assert result["title"] == "Drip irrigation"
+    assert "rain_threshold" not in saved(result)
 
 
 async def test_import_legacy_nothing_found_aborts(hass: HomeAssistant) -> None:
@@ -1451,6 +1585,14 @@ async def test_describe_error_shown_on_form(hass: HomeAssistant) -> None:
     assert result["errors"] == {"base": "describe_failed"}
     assert result["description_placeholders"] == {"error": "model offline"}
     assert schema_default(result, "description") == "water"
+
+    # The model is back: the next try fills in the steps and the flow finishes.
+    with patch(PARSE_DESCRIPTION, new=AsyncMock(return_value=deepcopy(PARSED))):
+        result = await configure(hass, result, {"ai_task_entity": AI_TASK, "description": "water"})
+    assert result["step_id"] == "name"
+    result = await finish_with_defaults(hass, result)
+    assert result["title"] == "Garden"
+    assert saved(result)["zones"] == [{"entity_id": "valve.deck_zone", "minutes": 20}]
 
 
 # --- config flow: copy a schedule ---------------------------------------------
@@ -1671,6 +1813,11 @@ async def test_options_rename_to_existing_name_rejected(hass: HomeAssistant) -> 
     # Its own name (any case) is fine.
     result = await options_configure(hass, result, {"name": "FRONT LAWN"})
     assert result["step_id"] == "zones"
+    result = await finish_with_defaults(hass, result, options_configure)
+    assert saved(result)["name"] == "FRONT LAWN"
+    await hass.async_block_till_done()
+    assert entry.title == "FRONT LAWN"
+    assert entry.options["name"] == "FRONT LAWN"
 
 
 async def test_garden_bed_v01_config_round_trips(hass: HomeAssistant) -> None:
