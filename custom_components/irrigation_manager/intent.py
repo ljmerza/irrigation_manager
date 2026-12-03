@@ -67,7 +67,7 @@ class _ScheduleIntentHandler(intent.IntentHandler):
     platforms = {"valve", "switch"}
 
     @property
-    def slot_schema(self) -> dict | None:
+    def slot_schema(self) -> dict[Any, Any] | None:
         return {vol.Required(SLOT_NAME): cv.string}
 
     async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
@@ -128,7 +128,7 @@ class RunNowIntentHandler(_ScheduleIntentHandler):
             )
 
     @property
-    def slot_schema(self) -> dict | None:
+    def slot_schema(self) -> dict[Any, Any] | None:
         return {
             vol.Required(SLOT_NAME): cv.string,
             vol.Optional(SLOT_MINUTES): vol.All(

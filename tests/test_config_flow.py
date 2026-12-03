@@ -311,6 +311,25 @@ def assert_config_valid(hass: HomeAssistant, config: dict[str, Any]) -> None:
     assert validated == covered
 
 
+def saved(result: dict[str, Any]) -> dict[str, Any]:
+    """The schedule a finished flow saved.
+
+    The config flow stores a new schedule in the entry's options with empty
+    data and no unique ID: schedules aren't devices, and the name check keeps
+    them apart. The options flow's data becomes the entry's options.
+    """
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+    if not isinstance(entry, config_entries.ConfigEntry):
+        return result["data"]
+    assert entry.unique_id is None
+    assert result["data"] == {}
+    assert entry.data == {}
+    assert entry.options == result["options"]
+    assert (entry.version, entry.minor_version) == (1, 2)
+    return result["options"]
+
+
 def schema_keys(result: dict[str, Any]) -> list[str]:
     return [str(key) for key in result["data_schema"].schema]
 
@@ -383,6 +402,19 @@ async def skip_notifications(
     """Accept the notifications step's defaults: no notifications."""
     assert result["step_id"] == "notifications", result.get("errors")
     return await submit(hass, result, {})
+
+
+async def finish_with_defaults(
+    hass: HomeAssistant, result: dict[str, Any], submit: Any = configure
+) -> dict[str, Any]:
+    """Accept every remaining step's defaults until the flow saves."""
+    for _ in range(20):
+        if result["type"] is not FlowResultType.FORM:
+            break
+        result = await submit(hass, result, {})
+        assert not result.get("errors"), (result["step_id"], result["errors"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    return result
 
 
 async def walk_to_conditions(
@@ -496,7 +528,9 @@ async def test_interval_fixed_time_single_zone(hass: HomeAssistant) -> None:
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Front lawn"
-    assert result["data"] == {
+    assert result["result"].unique_id is None
+    assert result["data"] == {}
+    assert saved(result) == {
         "name": "Front lawn",
         "zones": [{"entity_id": "valve.deck_zone", "minutes": 15}],
         "zone_mode": "sequential",
@@ -507,12 +541,12 @@ async def test_interval_fixed_time_single_zone(hass: HomeAssistant) -> None:
         "start_time": "06:30:00",
         "skip_conditions": [],
     }
-    assert isinstance(result["data"]["zones"][0]["minutes"], int)
+    assert isinstance(saved(result)["zones"][0]["minutes"], int)
 
-    schedule = schedule_from_config(result["data"])
+    schedule = schedule_from_config(saved(result))
     assert schedule.anchor == TZ_DATE
     assert schedule.start_time == time(6, 30)
-    assert_config_valid(hass, result["data"])
+    assert_config_valid(hass, saved(result))
 
 
 async def to_hourly_step(hass: HomeAssistant) -> dict[str, Any]:
@@ -540,7 +574,7 @@ async def test_hourly_window_skips_start_menu(hass: HomeAssistant) -> None:
     result = await configure(hass, result, {"skip_conditions": []})
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {
+    assert saved(result) == {
         "name": "Beds",
         "zones": [{"entity_id": "valve.deck_zone", "minutes": 10}],
         "zone_mode": "sequential",
@@ -552,10 +586,10 @@ async def test_hourly_window_skips_start_menu(hass: HomeAssistant) -> None:
         "start_time": "06:00:00",
         "skip_conditions": [],
     }
-    assert_config_valid(hass, result["data"])
+    assert_config_valid(hass, saved(result))
 
     tz = ZoneInfo("America/New_York")
-    schedule = schedule_from_config(result["data"])
+    schedule = schedule_from_config(saved(result))
     after = datetime(2026, 9, 14, 0, 0, tzinfo=tz)
     hours = []
     for _ in range(6):
@@ -588,6 +622,12 @@ async def test_hourly_validation(hass: HomeAssistant) -> None:
                 result,
                 {"interval_hours": hours, "window_start": "06:00", "window_end": "18:00"},
             )
+
+    result = await configure(
+        hass, result, {"interval_hours": 4, "window_start": "06:00", "window_end": "18:00"}
+    )
+    result = await finish_with_defaults(hass, result)
+    assert (saved(result)["interval_hours"], saved(result)["window_end"]) == (4, "18:00:00")
 
 
 def without_conditions(config: dict[str, Any], *keep: str) -> dict[str, Any]:
@@ -780,12 +820,12 @@ async def test_every_v02_setting(hass: HomeAssistant) -> None:
     )
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == V02_CONFIG
+    assert saved(result) == V02_CONFIG
 
-    schedule = schedule_from_config(result["data"])
+    schedule = schedule_from_config(saved(result))
     assert schedule.weekdays == frozenset({0, 2, 4})
     assert schedule.check_every_day
-    assert_config_valid(hass, result["data"])
+    assert_config_valid(hass, saved(result))
 
 
 async def test_condition_steps_skip_unselected(hass: HomeAssistant) -> None:
@@ -804,7 +844,7 @@ async def test_condition_steps_skip_unselected(hass: HomeAssistant) -> None:
     result = await configure(hass, result, CONDITION_INPUT["moisture"])
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    data = result["data"]
+    data = saved(result)
     assert data["skip_conditions"] == ["rain", "moisture"]
     assert data["start_mode"] == "sunset"
     # Off-by-default rain settings are left out of the stored config.
@@ -831,11 +871,27 @@ async def test_duplicate_name_rejected_case_insensitive(hass: HomeAssistant) -> 
     assert result["step_id"] == "name"
     assert result["errors"] == {"name": "name_exists"}
 
+    # Another name goes through; the duplicate was never added.
+    result = await configure(hass, result, {"name": "Back lawn"})
+    result = await walk_to_conditions(hass, result, configure)
+    result = await finish_with_defaults(hass, result)
+    assert result["title"] == "Back lawn"
+    assert saved(result)["name"] == "Back lawn"
+    assert sorted(entry.title for entry in hass.config_entries.async_entries(DOMAIN)) == [
+        "Back lawn",
+        "Front Lawn",
+    ]
+
 
 async def test_blank_name_rejected(hass: HomeAssistant) -> None:
     result = await start_create(hass)
     result = await configure(hass, result, {"name": "   "})
     assert result["errors"] == {"name": "name_required"}
+
+    result = await configure(hass, result, {"name": "Front lawn"})
+    result = await walk_to_conditions(hass, result, configure)
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["name"] == "Front lawn"
 
 
 async def test_no_zones_rejected(hass: HomeAssistant) -> None:
@@ -845,6 +901,10 @@ async def test_no_zones_rejected(hass: HomeAssistant) -> None:
     assert result["step_id"] == "zones"
     assert result["errors"] == {"zones": "no_zones"}
 
+    result = await walk_to_conditions(hass, result, configure)
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["zones"] == [{"entity_id": "valve.deck_zone", "minutes": 10}]
+
 
 async def test_nan_zone_minutes_rejected(hass: HomeAssistant) -> None:
     result = await start_create(hass)
@@ -853,6 +913,11 @@ async def test_nan_zone_minutes_rejected(hass: HomeAssistant) -> None:
     result = await configure(hass, result, {"valve.deck_zone": float("nan")})
     assert result["step_id"] == "zone_minutes"
     assert result["errors"] == {"valve.deck_zone": "number_invalid"}
+
+    result = await configure(hass, result, {"valve.deck_zone": 12})
+    assert result["step_id"] == "frequency"
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["zones"] == [{"entity_id": "valve.deck_zone", "minutes": 12}]
 
 
 async def test_no_weekdays_rejected(hass: HomeAssistant) -> None:
@@ -865,6 +930,11 @@ async def test_no_weekdays_rejected(hass: HomeAssistant) -> None:
     assert result["step_id"] == "weekdays"
     assert result["errors"] == {"weekdays": "no_weekdays"}
 
+    result = await configure(hass, result, {"weekdays": ["1", "3"]})
+    assert result["step_id"] == "start"
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["weekdays"] == [1, 3]
+
 
 async def test_nan_stale_hours_rejected(hass: HomeAssistant) -> None:
     result = await start_create(hass)
@@ -874,6 +944,10 @@ async def test_nan_stale_hours_rejected(hass: HomeAssistant) -> None:
     assert result["step_id"] == "conditions"
     assert result["errors"] == {"stale_hours": "number_invalid"}
 
+    result = await configure(hass, result, {"skip_conditions": [], "stale_hours": 0})
+    result = await finish_with_defaults(hass, result)
+    assert "stale_hours" not in saved(result)
+
 
 async def test_no_moisture_sensors_rejected(hass: HomeAssistant) -> None:
     result, _ = await to_condition_step(hass, "config", "moisture")
@@ -882,6 +956,71 @@ async def test_no_moisture_sensors_rejected(hass: HomeAssistant) -> None:
     )
     assert result["step_id"] == "moisture"
     assert result["errors"] == {"moisture_sensors": "no_moisture_sensors"}
+
+    result = await configure(hass, result, CONDITION_INPUT["moisture"])
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["moisture_sensors"] == ["sensor.a_moisture"]
+
+
+@pytest.mark.parametrize(
+    ("condition", "field"),
+    [
+        ("rain", "rain_hours"),
+        ("rain", "rain_max_hours"),
+        ("rain", "rain_delay_auto_hours"),
+        ("forecast", "forecast_hours"),
+        ("temperature", "temperature_forecast_hours"),
+        ("wind", "wind_minutes"),
+        ("occupancy", "occupancy_max_delay_minutes"),
+    ],
+)
+@pytest.mark.parametrize("flow", ["config", "options"])
+async def test_condition_nan_number_rejected_then_saved(
+    hass: HomeAssistant, flow: str, condition: str, field: str
+) -> None:
+    result, submit = await to_condition_step(hass, flow, condition)
+    result = await submit(hass, result, {**CONDITION_INPUT[condition], field: float("nan")})
+    assert result["step_id"] == condition
+    assert result["errors"] == {field: "number_invalid"}
+
+    result = await submit(hass, result, CONDITION_INPUT[condition])
+    result = await finish_with_defaults(hass, result, submit)
+    assert saved(result)["skip_conditions"] == [condition]
+
+
+async def test_nan_interval_days_rejected(hass: HomeAssistant) -> None:
+    result = await start_create(hass)
+    result = await configure(hass, result, {"name": "Front lawn"})
+    result = await configure(hass, result, {"zones": ["valve.deck_zone"]})
+    result = await configure(hass, result, {"valve.deck_zone": 10})
+    result = await configure(hass, result, {"frequency": "interval"})
+    result = await configure(
+        hass, result, {"interval_days": float("nan"), "anchor": "2026-09-13"}
+    )
+    assert result["step_id"] == "interval"
+    assert result["errors"] == {"interval_days": "number_invalid"}
+
+    result = await configure(hass, result, {"interval_days": 3, "anchor": "2026-09-13"})
+    result = await finish_with_defaults(hass, result)
+    assert saved(result)["interval_days"] == 3
+
+
+@pytest.mark.parametrize("mode", ["sunrise", "sunset"])
+async def test_nan_sun_offset_rejected(hass: HomeAssistant, mode: str) -> None:
+    result = await start_create(hass)
+    result = await configure(hass, result, {"name": "Front lawn"})
+    result = await configure(hass, result, {"zones": ["valve.deck_zone"]})
+    result = await configure(hass, result, {"valve.deck_zone": 10})
+    result = await configure(hass, result, {"frequency": "interval"})
+    result = await configure(hass, result, {"interval_days": 2, "anchor": "2026-09-13"})
+    result = await configure(hass, result, {"start_mode": mode})
+    result = await configure(hass, result, {"sun_offset_minutes": float("nan")})
+    assert result["step_id"] == f"start_{mode}"
+    assert result["errors"] == {"sun_offset_minutes": "number_invalid"}
+
+    result = await configure(hass, result, {"sun_offset_minutes": -20})
+    result = await finish_with_defaults(hass, result)
+    assert (saved(result)["start_mode"], saved(result)["sun_offset_minutes"]) == (mode, -20)
 
 
 def rain_input(threshold: float) -> dict[str, Any]:
@@ -907,7 +1046,7 @@ async def test_rain_threshold_nan_rejected_then_minimum_accepted(hass: HomeAssis
     result = await configure(hass, result, rain_input(0.01))
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"]["rain_threshold"] == 0.01
+    assert saved(result)["rain_threshold"] == 0.01
 
 
 async def test_rain_validation_branches(hass: HomeAssistant) -> None:
@@ -948,7 +1087,7 @@ async def test_rain_validation_branches(hass: HomeAssistant) -> None:
     )
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    data = result["data"]
+    data = saved(result)
     assert data["rain_aggregate"] == "median"
     assert not {"rain_quorum", "rain_stop_amount", "rain_stop_during_run", "rain_max_hours"} & data.keys()
 
@@ -994,8 +1133,8 @@ async def test_threshold_minimum_enforced(hass: HomeAssistant, flow: str, condit
     result = await submit(hass, result, {**other, field: 1})
     result = await skip_notifications(hass, result, submit)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"][field] == 1
-    assert result["data"]["skip_conditions"] == [condition]
+    assert saved(result)[field] == 1
+    assert saved(result)["skip_conditions"] == [condition]
 
 
 async def test_forecast_validation_branches(hass: HomeAssistant) -> None:
@@ -1032,7 +1171,7 @@ async def test_forecast_validation_branches(hass: HomeAssistant) -> None:
     )
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    data = result["data"]
+    data = saved(result)
     assert data["forecast_mode"] == "amount"
     assert data["forecast_amount"] == 0.3
     assert not {"forecast_probability", "forecast_quorum", "weather_entity"} & data.keys()
@@ -1077,7 +1216,7 @@ async def test_temperature_validation_branches(hass: HomeAssistant) -> None:
     )
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    data = result["data"]
+    data = saved(result)
     assert data["temperature_min"] == 2.0
     assert data["temperature_forecast_hours"] == 12
     assert data["weather_entities"] == ["weather.home"]
@@ -1095,7 +1234,7 @@ async def test_wind_validation(hass: HomeAssistant) -> None:
     result = await configure(hass, result, CONDITION_INPUT["wind"])
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert {key: result["data"][key] for key in ("wind_sensor", "wind_max", "wind_minutes")} == {
+    assert {key: saved(result)[key] for key in ("wind_sensor", "wind_max", "wind_minutes")} == {
         "wind_sensor": "sensor.wind_speed",
         "wind_max": 15.0,
         "wind_minutes": 30,
@@ -1118,7 +1257,7 @@ async def test_occupancy_validation_and_skip_action(hass: HomeAssistant) -> None
     )
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    data = result["data"]
+    data = saved(result)
     assert data["occupancy_action"] == "skip"
     assert not {"occupancy_max_delay_minutes", "occupancy_stop_during_run"} & data.keys()
 
@@ -1166,7 +1305,7 @@ async def test_ai_step_validation_and_save(hass: HomeAssistant) -> None:
     )
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert {key: value for key, value in result["data"].items() if key.startswith("ai_")} == AI_SETTINGS
+    assert {key: value for key, value in saved(result).items() if key.startswith("ai_")} == AI_SETTINGS
 
 
 async def test_options_empty_ai_task_removes_ai_settings(hass: HomeAssistant) -> None:
@@ -1233,7 +1372,7 @@ async def test_import_legacy_helpers_prefills_steps(hass: HomeAssistant) -> None
 
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {
+    assert saved(result) == {
         "name": "Drip irrigation",
         "zones": [{"entity_id": "valve.deck_zone", "minutes": 30}],
         "zone_mode": "sequential",
@@ -1249,7 +1388,7 @@ async def test_import_legacy_helpers_prefills_steps(hass: HomeAssistant) -> None
         "rain_aggregate": "max",
         "rain_window": "hours",
     }
-    assert_config_valid(hass, result["data"])
+    assert_config_valid(hass, saved(result))
 
 
 async def test_import_legacy_threshold_not_stored_without_rain(hass: HomeAssistant) -> None:
@@ -1261,7 +1400,23 @@ async def test_import_legacy_threshold_not_stored_without_rain(hass: HomeAssista
         result = await configure(hass, result, {"skip_conditions": []})
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert "rain_threshold" not in result["data"]
+    assert "rain_threshold" not in saved(result)
+
+
+async def test_import_legacy_without_threshold_or_run_time(hass: HomeAssistant) -> None:
+    legacy = deepcopy(LEGACY)
+    legacy["config"].pop("rain_threshold")
+    legacy["zone_minutes"] = None
+    with patch(READ_LEGACY, return_value=legacy):
+        result = await menu(hass, await start_flow(hass), "import_legacy")
+        result = await configure(hass, result, {})
+        result = await configure(hass, result, {})
+        result = await configure(hass, result, {"zones": ["valve.deck_zone"]})
+        # No imported run time: the step's own default.
+        assert schema_default(result, "valve.deck_zone") == 10
+        result = await finish_with_defaults(hass, result)
+    assert result["title"] == "Drip irrigation"
+    assert "rain_threshold" not in saved(result)
 
 
 async def test_import_legacy_nothing_found_aborts(hass: HomeAssistant) -> None:
@@ -1326,9 +1481,9 @@ async def test_import_bhyve_disable_unticked_leaves_device_alone(hass: HomeAssis
         assert schema_default(result, "disable_program") is False
         result = await configure(hass, result, {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == BHYVE_DATA
+    assert saved(result) == BHYVE_DATA
     disable.assert_not_awaited()
-    assert_config_valid(hass, result["data"])
+    assert_config_valid(hass, saved(result))
 
 
 async def test_import_bhyve_disable_ticked_turns_program_off(hass: HomeAssistant) -> None:
@@ -1343,7 +1498,7 @@ async def test_import_bhyve_disable_ticked_turns_program_off(hass: HomeAssistant
 
         result = await configure(hass, result, {"disable_program": True})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == BHYVE_DATA
+    assert saved(result) == BHYVE_DATA
     assert disable.await_count == 2
     disable.assert_awaited_with(hass, "switch.garden_irrigation_program_a")
 
@@ -1353,6 +1508,7 @@ async def test_import_bhyve_without_program_switch_skips_disable_step(hass: Home
     with patch(DISABLE_BHYVE, new=AsyncMock()) as disable:
         result = await bhyve_to_final_step(hass, [candidate])
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert saved(result) == BHYVE_DATA
     disable.assert_not_awaited()
 
 
@@ -1413,7 +1569,7 @@ async def test_describe_prefills_steps_and_shows_warnings(hass: HomeAssistant) -
     result = await configure(hass, result, {})
     result = await skip_notifications(hass, result, configure)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    data = result["data"]
+    data = saved(result)
     assert data["rain_sensors"] == ["sensor.weather_station_rain_in"]
     assert "rain_sensor" not in data
     assert not {key for key in data if key.startswith("ai_")}
@@ -1429,6 +1585,14 @@ async def test_describe_error_shown_on_form(hass: HomeAssistant) -> None:
     assert result["errors"] == {"base": "describe_failed"}
     assert result["description_placeholders"] == {"error": "model offline"}
     assert schema_default(result, "description") == "water"
+
+    # The model is back: the next try fills in the steps and the flow finishes.
+    with patch(PARSE_DESCRIPTION, new=AsyncMock(return_value=deepcopy(PARSED))):
+        result = await configure(hass, result, {"ai_task_entity": AI_TASK, "description": "water"})
+    assert result["step_id"] == "name"
+    result = await finish_with_defaults(hass, result)
+    assert result["title"] == "Garden"
+    assert saved(result)["zones"] == [{"entity_id": "valve.deck_zone", "minutes": 20}]
 
 
 # --- config flow: copy a schedule ---------------------------------------------
@@ -1451,7 +1615,8 @@ async def test_copy_prefills_every_step(hass: HomeAssistant) -> None:
     result = await configure(hass, result, CONDITION_INPUT["moisture"])
     result = await skip_notifications(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    source = hass.config_entries.async_entries(DOMAIN)[0]
+    source = result["result"]
+    assert saved(result) == source.options
 
     result = await menu(hass, await start_flow(hass), "copy")
     assert result["step_id"] == "copy"
@@ -1477,8 +1642,8 @@ async def test_copy_prefills_every_step(hass: HomeAssistant) -> None:
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Front lawn (copy)"
-    assert result["data"] == {**source.data, "name": "Front lawn (copy)"}
-    assert_config_valid(hass, result["data"])
+    assert saved(result) == {**source.options, "name": "Front lawn (copy)"}
+    assert_config_valid(hass, saved(result))
 
 
 async def test_copy_reads_options_and_numbers_taken_names(hass: HomeAssistant) -> None:
@@ -1588,8 +1753,8 @@ async def test_options_change_frequency_drop_condition_rename(hass: HomeAssistan
         "moisture_mode": "skip",
         "moisture_unavailable": "water",
     }
-    # entry.data is untouched; options override it.
-    assert entry.data == FULL_CONFIG
+    # Setup moved the 1.1 entry's data to options; the edit replaced them.
+    assert entry.data == {}
 
     tz = ZoneInfo("America/New_York")
     start = next_run(
@@ -1648,6 +1813,11 @@ async def test_options_rename_to_existing_name_rejected(hass: HomeAssistant) -> 
     # Its own name (any case) is fine.
     result = await options_configure(hass, result, {"name": "FRONT LAWN"})
     assert result["step_id"] == "zones"
+    result = await finish_with_defaults(hass, result, options_configure)
+    assert saved(result)["name"] == "FRONT LAWN"
+    await hass.async_block_till_done()
+    assert entry.title == "FRONT LAWN"
+    assert entry.options["name"] == "FRONT LAWN"
 
 
 async def test_garden_bed_v01_config_round_trips(hass: HomeAssistant) -> None:
@@ -1831,7 +2001,7 @@ async def test_notifications_step_validation_and_save(hass: HomeAssistant) -> No
         {**NOTIFY_SETTINGS, "notify_events": ["run_error", "run_started", "run_stopped"]},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert {key: value for key, value in result["data"].items() if key.startswith("notify_")} == NOTIFY_SETTINGS
+    assert {key: value for key, value in saved(result).items() if key.startswith("notify_")} == NOTIFY_SETTINGS
 
 
 async def test_options_notifications_prefill_and_clear(hass: HomeAssistant) -> None:
@@ -1966,7 +2136,7 @@ async def test_strings_cover_every_shown_step(hass: HomeAssistant) -> None:
     result = await c(result, {"notify_events": ["run_started"]})
     assert result["errors"] == {"base": "notify_target_required"}
     result = await c(result, {})
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert saved(result)["name"] == "Every step"
 
     result = await m(await start_flow(hass), "create")
     result = await c(result, {"name": "Second"})

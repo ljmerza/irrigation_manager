@@ -269,9 +269,9 @@ def _scan(
         else:
             scheduled = runs_on(schedule, day)
             if scheduled or every_day:
-                start = scheduled_start(schedule, day, run_duration, tz, sun_fn)
-                if start is not None and start > after:
-                    return Occurrence(start, scheduled)
+                day_start = scheduled_start(schedule, day, run_duration, tz, sun_fn)
+                if day_start is not None and day_start > after:
+                    return Occurrence(day_start, scheduled)
         day += timedelta(days=1)
     return None
 

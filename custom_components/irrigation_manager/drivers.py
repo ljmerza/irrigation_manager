@@ -19,6 +19,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
+from .const import DOMAIN
+
 _LOGGER = logging.getLogger(__name__)
 
 # orbit_bhyve.start_watering accepts 1..65535 seconds.
@@ -105,9 +107,17 @@ class ZoneDriver:
         state = self.hass.states.get(entity_id)
         if state is None or state.state == STATE_UNAVAILABLE:
             # Entity services silently skip unavailable entities; fail loudly.
-            raise HomeAssistantError(f"{entity_id} is not available")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="entity_unavailable",
+                translation_placeholders={"entity_id": entity_id},
+            )
         if not self.hass.services.has_service(domain, service):
-            raise HomeAssistantError(f"Service {domain}.{service} is not available")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="service_unavailable",
+                translation_placeholders={"service": f"{domain}.{service}"},
+            )
 
         payload = dict(data or {})
         if target_entity:
@@ -116,7 +126,13 @@ class ZoneDriver:
             await self.hass.services.async_call(domain, service, payload, blocking=True)
         except Exception as err:  # noqa: BLE001 — handlers raise anything
             raise HomeAssistantError(
-                f"{domain}.{service} failed for {entity_id}: {err}"
+                translation_domain=DOMAIN,
+                translation_key="zone_call_failed",
+                translation_placeholders={
+                    "service": f"{domain}.{service}",
+                    "entity_id": entity_id,
+                    "error": str(err),
+                },
             ) from err
 
     def __repr__(self) -> str:

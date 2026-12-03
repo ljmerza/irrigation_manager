@@ -18,12 +18,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 
 from homeassistant.config_entries import (
-    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -154,6 +153,9 @@ from .const import (
     zone_entity_ids,
 )
 from .scheduler import Frequency, StartMode, ZoneMode
+
+if TYPE_CHECKING:
+    from . import IrrigationConfigEntry
 
 DEFAULT_START_TIME = "06:00:00"
 # conditions.py skips when total >= threshold, so 0 would skip every run.
@@ -358,6 +360,19 @@ class ScheduleFlowMixin:
     """
 
     hass: HomeAssistant
+
+    if TYPE_CHECKING:
+        # Provided by ConfigFlow / OptionsFlow, which the flows mix this into.
+        def async_show_form(
+            self,
+            *,
+            step_id: str | None = None,
+            data_schema: vol.Schema | None = None,
+            errors: dict[str, str] | None = None,
+            description_placeholders: Mapping[str, str] | None = None,
+            last_step: bool | None = None,
+            preview: str | None = None,
+        ) -> ConfigFlowResult: ...
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -1116,7 +1131,10 @@ class ScheduleFlowMixin:
                 has_report = weekday not in (None, "")
                 self._config[CONF_AI_TASK_ENTITY] = entity
                 self._set(CONF_AI_NOTIFY_SERVICE, user_input.get(CONF_AI_NOTIFY_SERVICE) or None)
-                self._set(CONF_AI_REPORT_WEEKDAY, int(weekday) if has_report else None)
+                self._set(
+                    CONF_AI_REPORT_WEEKDAY,
+                    int(weekday) if has_report and weekday is not None else None,
+                )
                 self._set(
                     CONF_AI_REPORT_TIME,
                     cv.time(report_time).strftime("%H:%M:%S") if has_report else None,
@@ -1234,6 +1252,8 @@ class IrrigationManagerConfigFlow(ScheduleFlowMixin, ConfigFlow, domain=DOMAIN):
     """Create a schedule."""
 
     VERSION = 1
+    # 1.2: the schedule is stored in entry.options; 1.1 kept it in entry.data.
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         super().__init__()
@@ -1463,7 +1483,13 @@ class IrrigationManagerConfigFlow(ScheduleFlowMixin, ConfigFlow, domain=DOMAIN):
     async def _async_finish(self) -> ConfigFlowResult:
         if self._bhyve_switch is not None:
             return await self.async_step_bhyve_disable()
-        return self.async_create_entry(title=self._config[CONF_NAME], data=self._config)
+        return self._async_create_schedule()
+
+    def _async_create_schedule(self) -> ConfigFlowResult:
+        # A schedule has no connection settings, so all of it is an option.
+        return self.async_create_entry(
+            title=self._config[CONF_NAME], data={}, options=self._config
+        )
 
     async def async_step_bhyve_disable(
         self, user_input: dict[str, Any] | None = None
@@ -1479,9 +1505,7 @@ class IrrigationManagerConfigFlow(ScheduleFlowMixin, ConfigFlow, domain=DOMAIN):
                     errors["base"] = "disable_failed"
                     placeholders["error"] = str(err)
             if not errors:
-                return self.async_create_entry(
-                    title=self._config[CONF_NAME], data=self._config
-                )
+                return self._async_create_schedule()
 
         schema = vol.Schema(
             {vol.Required(FIELD_DISABLE_PROGRAM, default=False): BooleanSelector()}
@@ -1495,7 +1519,9 @@ class IrrigationManagerConfigFlow(ScheduleFlowMixin, ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> IrrigationManagerOptionsFlow:
+    def async_get_options_flow(
+        config_entry: IrrigationConfigEntry,
+    ) -> IrrigationManagerOptionsFlow:
         return IrrigationManagerOptionsFlow()
 
 

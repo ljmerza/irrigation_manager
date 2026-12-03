@@ -43,6 +43,7 @@ from .const import (
     CONF_ZONE_MINUTES,
     CONF_ZONE_MODE,
     CONF_ZONES,
+    DOMAIN,
     MAX_INTERVAL_DAYS,
     MAX_ZONE_MINUTES,
     MIN_INTERVAL_DAYS,
@@ -522,7 +523,11 @@ async def async_disable_bhyve_program(
         or entry.domain != "switch"
         or not _PROGRAM_SWITCH_UID.fullmatch(entry.unique_id)
     ):
-        raise HomeAssistantError(f"{program_switch_entity_id} is not a B-Hyve program switch")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="not_bhyve_program_switch",
+            translation_placeholders={"entity_id": program_switch_entity_id},
+        )
     await hass.services.async_call(
         "switch", "turn_off", {ATTR_ENTITY_ID: program_switch_entity_id}, blocking=True
     )

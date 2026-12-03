@@ -9,10 +9,11 @@ async_add_listener.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, time
 import json
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from freezegun.api import FrozenDateTimeFactory
@@ -118,7 +119,9 @@ HISTORY = [
 
 
 @pytest.fixture(autouse=True)
-async def setup_env(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+async def setup_env(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, load_translations: None
+) -> None:
     await hass.config.async_set_time_zone("America/New_York")
     freezer.move_to(local(2026, 9, 20, 12))
     hass.states.async_set("valve.garden_irrigation_zone", "closed", {"friendly_name": "Garden irrigation"})
@@ -740,3 +743,124 @@ async def test_weekly_report_follows_config_changes(
     runner.update_config({**BASE_CONFIG})  # report turned off
     await advance_to(hass, freezer, local(2026, 9, 28, 9))
     assert len(notify) == 1
+
+
+# --- best-effort context and input checks ----------------------------------------
+
+
+async def test_report_context_errors_are_logged_not_raised(
+    hass: HomeAssistant, generate: list, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = {**BASE_CONFIG, "skip_conditions": ["rain", "moisture"],
+              "rain_sensor": "sensor.weather_station_rain_in",
+              "moisture_sensors": ["sensor.bed_moisture"], "moisture_threshold": 30}
+    with (
+        patch.object(ai.conditions, "async_check_rain", side_effect=RuntimeError("db gone")),
+        patch.object(ai.conditions, "check_moisture", side_effect=RuntimeError("bad state")),
+    ):
+        assert await ai.async_generate_report(hass, FakeRunner(hass, config)) == REPORT_TEXT
+
+    assert prompt_data(generate[0])["current_conditions"] == {}
+    assert "Reading rain for the AI report failed" in caplog.text
+    assert "Reading moisture for the AI report failed" in caplog.text
+
+
+async def test_report_includes_current_moisture(hass: HomeAssistant, generate: list) -> None:
+    hass.states.async_set("sensor.bed_moisture", "22")
+    config = {**BASE_CONFIG, "skip_conditions": ["moisture"],
+              "moisture_sensors": ["sensor.bed_moisture"], "moisture_threshold": 30}
+    await ai.async_generate_report(hass, FakeRunner(hass, config))
+    moisture = prompt_data(generate[0])["current_conditions"]["moisture_now"]
+    assert moisture["lowest"] == 22
+
+
+async def test_lawn_camera_without_llmvision_or_text(hass: HomeAssistant, generate: list) -> None:
+    config = {**BASE_CONFIG, CONF_AI_CAMERA: "camera.back_yard_camera",
+              CONF_AI_LLMVISION_PROVIDER: "provider1"}
+    await ai.async_generate_report(hass, FakeRunner(hass, config))
+    assert prompt_data(generate[0])["lawn_camera"]["error"] == (
+        "llmvision.image_analyzer is not available"
+    )
+
+    async_mock_service(
+        hass, "llmvision", "image_analyzer",
+        response={"response_text": ""}, supports_response=SupportsResponse.ONLY,
+    )
+    await ai.async_generate_report(hass, FakeRunner(hass, config))
+    assert prompt_data(generate[1])["lawn_camera"]["error"] == "camera analysis returned no text"
+
+
+async def test_unexpected_ai_task_error_is_wrapped(hass: HomeAssistant) -> None:
+    async_mock_service(
+        hass, "ai_task", "generate_data",
+        supports_response=SupportsResponse.ONLY,
+        raise_exception=ValueError("bad payload"),
+    )
+    with pytest.raises(HomeAssistantError, match="bad payload") as err:
+        await ai.async_generate_report(hass, FakeRunner(hass))
+    assert err.value.translation_key == "ai_task_failed"
+
+
+async def test_notification_to_a_missing_notify_service(hass: HomeAssistant) -> None:
+    with pytest.raises(HomeAssistantError) as err:
+        await ai.async_send_notification(
+            hass, "notify.gone", title="T", message="M", notification_id="n"
+        )
+    assert err.value.translation_key == "service_unavailable"
+
+
+@pytest.mark.parametrize(
+    ("weekday", "at"), [(9, "07:00:00"), ("sunday", "07:00:00"), (0, "25:00")]
+)
+async def test_invalid_report_weekday_or_time_turns_the_report_off(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, weekday: Any, at: str
+) -> None:
+    assert ai._report_settings(weekly_config(0, "07:00:00")) == (0, time(7, 0))
+    config = {**BASE_CONFIG, CONF_AI_REPORT_WEEKDAY: weekday, CONF_AI_REPORT_TIME: at}
+    assert ai._report_settings(config) is None
+    assert "Ignoring invalid AI report weekday/time" in caplog.text
+
+
+async def test_parse_skips_empty_values_and_drops_bad_zones(
+    hass: HomeAssistant, parse_states: None
+) -> None:
+    mock_parse(hass, {
+        "name": "Beds",
+        "zone_mode": None,
+        "weekdays": [],
+        "start_time": "",
+        "zones": [
+            "valve.garden_irrigation_zone",
+            {"entity_id": "valve.garden_irrigation_zone", "minutes": 15},
+            {"entity_id": "valve.garden_irrigation_zone", "minutes": 20},
+        ],
+    })
+    result = await ai.async_parse_schedule_description(hass, AI_ENTITY, "text")
+    # Empty values are left out; without a frequency there's no timing to check.
+    assert result["config"] == {
+        "name": "Beds",
+        "zones": [{"entity_id": "valve.garden_irrigation_zone", "minutes": 15}],
+    }
+    assert result["warnings"] == [
+        "zones: 'valve.garden_irrigation_zone' ignored (each zone needs entity_id and minutes)"
+    ]
+
+    mock_parse(hass, {"zones": "valve.garden_irrigation_zone"})
+    result = await ai.async_parse_schedule_description(hass, AI_ENTITY, "text")
+    assert result["config"] == {}
+    assert result["warnings"] == ["zones: 'valve.garden_irrigation_zone' ignored (must be a list)"]
+
+
+def test_validation_helpers_reject_unusable_values(hass: HomeAssistant) -> None:
+    with pytest.raises(ValueError, match="no weekdays"):
+        ai._valid_weekdays([])
+    with pytest.raises(ValueError, match="no entities"):
+        ai._valid_entities(hass, [], "sensor")
+    with pytest.raises(ValueError, match="must be a number"):
+        ai._number(True)
+    assert ai._clamp_days("a week") == 7
+    assert ai._clamp_days(500) == ai.MAX_REPORT_DAYS
+    moment = local(2026, 9, 19, 6)
+    assert ai._parse_datetime(moment) is moment
+    assert ai._parse_datetime("2026-09-19T06:00:00-04:00") == moment
+    assert ai._parse_datetime(None) is None

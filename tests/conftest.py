@@ -31,3 +31,19 @@ def skip_manifest_dependencies(hass):
     """
     for component in ("http", "frontend", "panel_custom", "websocket_api"):
         hass.config.components.add(component)
+
+
+@pytest.fixture
+async def load_translations(hass, enable_custom_integrations):
+    """Cache the integration's strings and count it as set up, as setting up an entry does.
+
+    A translated error reads as its English message only when its integration
+    is set up and its strings are cached; otherwise str(err) is the translation
+    key. For test modules that build runners, drivers or AI calls without
+    setting up the integration. Don't use it where a test sets the integration
+    up: it would already count as set up.
+    """
+    from homeassistant.helpers import translation  # noqa: PLC0415 — keeps conftest HA-free
+
+    await translation.async_load_integrations(hass, {"irrigation_manager"})
+    hass.config.components.add("irrigation_manager")

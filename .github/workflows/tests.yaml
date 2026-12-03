@@ -46,6 +46,25 @@ jobs:
       - name: Ruff check
         run: ruff check custom_components tests assets
 
+  mypy:
+    name: Mypy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Home Assistant from requirements_test.txt, so the integration is checked
+      # against the same version the tests run on. Settings are in pyproject.toml.
+      - name: Install dependencies
+        run: |
+          pip install uv
+          uv pip install --system --prerelease allow -r requirements_test.txt mypy==2.4.1
+      - name: Mypy (strict)
+        run: mypy
+
   frontend:
     name: Panel bundle
     runs-on: ubuntu-latest

@@ -50,8 +50,8 @@ def start_pycares_shutdown_thread() -> None:
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Let the test hass load integrations from custom_components/."""
+def auto_enable_custom_integrations(enable_custom_integrations, load_translations):
+    """Let the test hass load integrations from custom_components/, with their strings."""
     return
 
 

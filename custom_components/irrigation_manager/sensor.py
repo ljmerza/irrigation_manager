@@ -24,6 +24,10 @@ if TYPE_CHECKING:
 
     from . import IrrigationConfigEntry
 
+# Entities read the runner's in-memory state and act on it directly; nothing
+# to throttle.
+PARALLEL_UPDATES = 0
+
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None

@@ -24,7 +24,7 @@ from enum import StrEnum
 import logging
 import math
 from statistics import median
-from typing import Any, Final
+from typing import Any, Final, Literal, cast
 
 from homeassistant.components.recorder import get_instance, history, statistics
 from homeassistant.components.weather import (
@@ -357,8 +357,9 @@ async def async_check_rain(
         return _unavailable(SkipCondition.RAIN, details, reason)
 
     if len(sensors) == 1:
-        total, source = readings[sensors[0]]
-        details.update(total=total, source=source)
+        # The one sensor has a total, or `totals` would be empty.
+        total = totals[sensors[0]]
+        details.update(total=total, source=readings[sensors[0]][1])
         return CheckResult(SkipCondition.RAIN, total >= threshold, True, details)
 
     aggregate = _enum(RainAggregate, config.get(CONF_RAIN_AGGREGATE), RainAggregate.MAX)
@@ -372,7 +373,9 @@ async def async_check_rain(
         },
         stations_reporting=len(values),
         stations_over=over,
-        source=",".join(sorted({src for total, src in readings.values() if total is not None})),
+        source=",".join(
+            sorted({src for total, src in readings.values() if total is not None and src})
+        ),
     )
     if aggregate is RainAggregate.MEDIAN:
         total = round(median(values), 4)
@@ -456,7 +459,9 @@ def _statistics_total(
     found = False
     total = 0.0
 
-    def add(period: str, seg_start: datetime, seg_end: datetime) -> datetime | None:
+    def add(
+        period: Literal["5minute", "hour"], seg_start: datetime, seg_end: datetime
+    ) -> datetime | None:
         """Add a segment's changes; return the end of its last row."""
         nonlocal found, total
         if seg_start >= seg_end:
@@ -675,9 +680,9 @@ async def _async_entity_forecast(
         # Pro-rated floats; rounding keeps 0.6 + 0.2 from missing a 0.8 threshold.
         amount = round(amount, 4)
     probability_available = best is not None
-    probability_hit = probability_available and best[0] >= probability_threshold
+    probability_hit = best is not None and best[0] >= probability_threshold
     amount_available = amount is not None
-    amount_hit = amount_available and amount >= amount_threshold
+    amount_hit = amount is not None and amount >= amount_threshold
     if mode is not ForecastMode.PROBABILITY:
         details.update(amount=_num(amount), amount_unit=to_unit)
 
@@ -732,7 +737,8 @@ async def _async_get_forecast(
         blocking=True,
         return_response=True,
     )
-    forecast = ((response or {}).get(entity_id) or {}).get("forecast") or []
+    entity_response = cast(dict[str, Any], (response or {}).get(entity_id) or {})
+    forecast: list[dict[str, Any]] = entity_response.get("forecast") or []
     if cache is not None:
         cache[key] = forecast
     return forecast_type, forecast
@@ -922,7 +928,7 @@ def _statistics_mean(
     rows = statistics.statistics_during_period(
         hass, _floor(start, _SHORT_TERM), end, {entity_id}, "5minute", None, {"mean"}
     ).get(entity_id, [])
-    means = [row["mean"] for row in rows if row.get("mean") is not None]
+    means = [mean for row in rows if (mean := row.get("mean")) is not None]
     return sum(means) / len(means) if means else None
 
 
@@ -1090,7 +1096,7 @@ def _convert(converter: Any, value: float, from_unit: str | None, to_unit: str |
     if not from_unit or not to_unit or from_unit == to_unit:
         return value
     try:
-        return converter.convert(value, from_unit, to_unit)
+        return float(converter.convert(value, from_unit, to_unit))
     except Exception:  # noqa: BLE001 — an unexpected unit shouldn't break the check
         _LOGGER.warning("Can't convert %s from %s to %s", value, from_unit, to_unit)
         return value

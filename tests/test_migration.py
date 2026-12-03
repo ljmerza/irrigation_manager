@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
+from custom_components.irrigation_manager import migration
 from custom_components.irrigation_manager.migration import (
     LEGACY_ENABLED,
     LEGACY_GRASS_INTERVAL,
@@ -466,3 +467,79 @@ async def test_disable_rejects_non_program_switch(
     with pytest.raises(HomeAssistantError):
         await async_disable_bhyve_program(hass, entity_id)
     assert calls == []
+
+
+# --- odd B-Hyve and helper values -------------------------------------------
+
+
+async def test_non_program_bhyve_sensors_ignored(hass: HomeAssistant, bhyve: dict[str, str]) -> None:
+    battery = er.async_get(hass).async_get_or_create(
+        "sensor", "orbit_bhyve", f"{DEVICE_UID}_battery", suggested_object_id="garden_battery"
+    )
+    hass.states.async_set(battery.entity_id, "80")
+    assert async_read_bhyve_programs(hass) == []
+
+
+@pytest.mark.parametrize(
+    ("days", "config", "note"),
+    [
+        ("Every 45 days", None, "An interval of 45 days is outside"),
+        (
+            "Every 3 days from 2026-02-30",
+            {"frequency": "interval", "interval_days": 3},
+            "Interval start date '2026-02-30' is invalid",
+        ),
+        ("Every 3 days from 2026-09-13", {"frequency": "interval", "interval_days": 3, "anchor": "2026-09-13"}, None),
+    ],
+)
+def test_bhyve_interval_days(days: str, config: dict[str, Any] | None, note: str | None) -> None:
+    result, notes = migration._bhyve_frequency(days)
+    assert result == config
+    if note is None:
+        assert notes == []
+    else:
+        assert note in notes[0]
+
+
+async def test_bhyve_zones_skip_unusable_entries(hass: HomeAssistant, bhyve: dict[str, str]) -> None:
+    registry = er.async_get(hass)
+    assert migration._bhyve_zones(registry, DEVICE_UID, []) == (
+        [],
+        ["The program has no zones; not imported."],
+    )
+    zones, notes = migration._bhyve_zones(
+        registry, DEVICE_UID, [{"zone": "one"}, {"zone": 1, "minutes": 0}]
+    )
+    assert zones == []
+    assert notes == [
+        "Skipped an unreadable zone entry {'zone': 'one'}.",
+        "Zone 1 has no run time; skipped.",
+        "No zone could be mapped to a valve; not imported.",
+    ]
+
+
+def test_bhyve_start_times_skip_unreadable_values() -> None:
+    assert migration._bhyve_start_times(["06:00", "25:00", 600, "06:00"]) == (
+        [time(6, 0)],
+        ["Skipped unreadable start time '25:00'.", "Skipped unreadable start time 600."],
+    )
+    times, notes = migration._bhyve_start_times(["noon"])
+    assert times == []
+    assert notes[-1] == "No start time could be read; not imported."
+
+
+async def test_helper_state_values(hass: HomeAssistant) -> None:
+    hass.states.async_set("input_number.threshold", "lots")
+    hass.states.async_set("input_text.last_rain", "last week")
+    hass.states.async_set("input_text.iso_day", "2026-09-13")
+    assert migration._state_float(hass.states.get("input_number.threshold")) is None
+    assert migration._state_date(hass.states.get("input_text.last_rain")) is None
+    assert migration._state_date(hass.states.get("input_text.iso_day")) == date(2026, 9, 13)
+    assert migration._state_date(None) is None
+
+
+def test_grass_candidate_without_last_rain() -> None:
+    candidate = migration._grass_candidate(5.0, None)
+    assert candidate["supported"] is True
+    assert "anchor" not in candidate["config"]
+    assert "No last rain date was found; choose the first run date." in candidate["notes"]

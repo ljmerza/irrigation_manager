@@ -46,6 +46,15 @@ One config entry = one schedule. Add as many schedules as you want.
 - **Sidebar panel** ([sidebar panel](#sidebar-panel)): every schedule with its status, controls, condition readings and history.
 - **Run and skip history** (up to 100 records, kept across restarts) and a [diagnostics](#diagnostics) download.
 
+## Use cases
+
+- Water the lawn every other day so it finishes by sunrise, and skip when it rained overnight or rain is forecast.
+- Water drip beds on chosen days, and also on any other day when a soil moisture sensor reads dry.
+- Short runs every few hours during the day, for seedlings or a hot spell.
+- Let Home Assistant decide when a B-Hyve or Rachio controller waters, using the device's own run time, instead of the program on the device.
+- Hold off while someone is in the yard, and stop a run when a person shows up on a camera.
+- Pause every schedule for a trip, or set a rain delay after a storm.
+
 ## Install
 
 ### HACS (custom repository)
@@ -65,6 +74,14 @@ Docker bind mount example:
 ```yaml
 - /path/to/irrigation_manager/custom_components/irrigation_manager:/config/custom_components/irrigation_manager
 ```
+
+## Removing the integration
+
+1. **Settings → Devices & services → Irrigation Manager**, then **⋮ → Delete** on each schedule. Deleting the last schedule removes the sidebar panel.
+2. Remove the files: in HACS open **Irrigation Manager** and choose **Remove**, or delete `<config>/custom_components/irrigation_manager` for a manual install.
+3. Restart Home Assistant.
+
+Deleting a schedule doesn't change your valves, switches or the programs on a B-Hyve or Rachio device. A B-Hyve program you turned off during an import stays off until you turn it back on in the B-Hyve app or with its switch. Remove any automations, scripts or blueprint automations that call `irrigation_manager.*` actions or use its events. Each schedule's state and run history stay in `<config>/.storage/irrigation_manager.<entry id>`; delete those files too if you want them gone.
 
 ## Adding a schedule
 
@@ -295,9 +312,85 @@ Importing the legacy watering helpers and B-Hyve programs, and retiring the auto
 - AI reports depend on the model behind the AI task; check them before acting on them.
 - An every-N-hours window can't cross midnight. A run that is still going when the next start comes up makes that start a skip (`skipped_busy`).
 
+## How data updates
+
+Nothing is polled. Each schedule sets a timer for its next start, and at that start it reads its conditions once:
+
+- rain totals from recorder statistics, or state history for sensors without statistics
+- the forecast with `weather.get_forecasts`
+- the temperature sensor's current state and the forecast low
+- the wind sensor's 5-minute statistics, or its current state
+- the moisture sensors' current states
+
+The entities and the panel update as soon as the schedule's state changes: a run or zone starts or ends, a skip is recorded, a setting changes. While a run is going it listens to the rain sensors and occupancy entities when stopping on rain or occupancy is turned on. Zones are read from their `valve` / `switch` entity state, with a fresh device read through `homeassistant.update_entity` at the end of a zone (see [run time per device](#run-time-per-device)). **Check now** and the `evaluate` action read the conditions on demand without running or recording anything.
+
+## Examples
+
+The `config_entry_id` of a schedule is picked from a list in the automation editor's action form.
+
+Rain delay for two days when a storm warning comes on:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.storm_warning
+    to: "on"
+actions:
+  - action: irrigation_manager.set_rain_delay
+    data:
+      config_entry_id: 01JXXXXXXXXXXXXXXXXXXXXXXX
+      hours: 48
+```
+
+Phone notification with the reason when any schedule is skipped:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: irrigation_manager_event
+    event_data:
+      type: skipped
+actions:
+  - action: notify.mobile_app_phone
+    data:
+      title: "{{ trigger.event.data.name }}"
+      message: "Skipped: {{ trigger.event.data.status }}"
+```
+
+Pause every schedule while away and resume on the way home:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: input_boolean.vacation
+actions:
+  - action: >-
+      {{ 'irrigation_manager.pause_all' if trigger.to_state.state == 'on'
+         else 'irrigation_manager.resume_all' }}
+```
+
+The [blueprints](#blueprints) cover notifying on skips or errors, stopping while an entity is on, and skipping the next run when an entity is on.
+
+## Troubleshooting
+
+- **A run didn't happen.** The status sensor says why (`skipped_rain`, `skipped_occupancy`, `paused`, …) and its `details` attribute has the readings that decided it. The panel's history lists every run and skip. A disabled or paused schedule doesn't run or record skips, and a start that passed while Home Assistant was down isn't made up.
+- **A condition never skips.** Use **Check now** on the schedule's card to see what each condition reads right now. Rain totals need the recorder, the sensor pickers only list sensors with the matching `device_class`, and a condition whose sensors have no reading doesn't skip.
+- **A zone didn't open or close.** The **Problem** binary sensor's `zone_errors` and `unclosed_zones` attributes, and the run's zone results, give the error. The zone's entity has to be available, and B-Hyve and Rachio zones need their integration's watering action. Zones that didn't close are retried, see [run time per device](#run-time-per-device).
+- **A repair issue says zones no longer exist.** A zone entity was deleted or renamed. Choose **Configure** on the schedule and pick the zones again.
+- **Debug logs.** Add this to `configuration.yaml` and restart, or turn on debug logging from the integration's page:
+
+  ```yaml
+  logger:
+    logs:
+      custom_components.irrigation_manager: debug
+  ```
+
+When opening an issue, attach the [diagnostics](#diagnostics) download and the debug log.
+
 ## Development
 
 ```bash
 python3 -m pytest -q -p no:cacheprovider      # needs pytest-homeassistant-custom-component
+mypy                                          # strict; settings in pyproject.toml
 cd frontend && npm run build                  # rebuilds custom_components/irrigation_manager/www/irrigation-manager-panel.js
 ```

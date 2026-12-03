@@ -313,6 +313,86 @@ async def test_schedules_changed_signal_sent_after_state_changes(
     unsub()
 
 
+# --- config entry migration -------------------------------------------------------
+
+
+async def test_migrate_1_1_moves_data_to_options(hass: HomeAssistant) -> None:
+    """A 1.1 entry (the schedule in data) keeps its schedule, entities and ids."""
+    entry = await setup_entry(hass)
+    unique_ids = {
+        registry_entry.entity_id: registry_entry.unique_id
+        for registry_entry in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+    }
+    friendly_names = {
+        entity_id: hass.states.get(entity_id).name for entity_id in unique_ids
+    }
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await settle(hass)
+    # Back to the shape version 1.1 created.
+    hass.config_entries.async_update_entry(
+        entry, data=make_config(), options={}, minor_version=1
+    )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await settle(hass)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert (entry.version, entry.minor_version) == (1, 2)
+    assert entry.data == {}
+    assert entry.options == make_config()
+    assert entry.runtime_data.config == make_config()
+    registry = er.async_get(hass)
+    assert {
+        registry_entry.entity_id: registry_entry.unique_id
+        for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id)
+    } == unique_ids
+    assert {
+        entity_id: hass.states.get(entity_id).name for entity_id in unique_ids
+    } == friendly_names
+
+
+async def test_migrate_1_1_keeps_options_edits(hass: HomeAssistant) -> None:
+    """Options override data, as merged_config read them before the move."""
+    edited = make_config(**{CONF_ZONES: [{CONF_ZONE_ENTITY: ZONE_A, CONF_ZONE_MINUTES: 25}]})
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Front lawn", data=make_config(), options=edited, minor_version=1
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await settle(hass)
+
+    assert entry.minor_version == 2
+    assert entry.data == {}
+    assert entry.options == edited
+    assert entry.runtime_data.config == edited
+
+
+async def test_current_entry_is_not_migrated(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Front lawn", options=make_config(), version=1, minor_version=2
+    )
+    entry.add_to_hass(hass)
+    with patch.object(hass.config_entries, "async_update_entry") as update:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await settle(hass)
+    update.assert_not_called()
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.config == make_config()
+
+
+async def test_entry_from_a_newer_version_is_not_loaded(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Front lawn", options=make_config(), version=2, minor_version=1
+    )
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await settle(hass)
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
+    assert entry.options == make_config()
+
+
 # --- update listener ------------------------------------------------------------
 
 
