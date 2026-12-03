@@ -1,8 +1,7 @@
 # Irrigation Manager
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
-[![Validate](https://github.com/ljmerza/irrigation_manager/actions/workflows/validate.yaml/badge.svg)](https://github.com/ljmerza/irrigation_manager/actions/workflows/validate.yaml)
-[![Tests](https://github.com/ljmerza/irrigation_manager/actions/workflows/tests.yaml/badge.svg)](https://github.com/ljmerza/irrigation_manager/actions/workflows/tests.yaml)
+[![CI](https://github.com/ljmerza/irrigation_manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ljmerza/irrigation_manager/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ljmerza/irrigation_manager)](https://github.com/ljmerza/irrigation_manager/releases)
 
 Home Assistant custom integration for scheduled watering of `valve` and `switch` entities. Each schedule has zones, a frequency, a start time, and optional rain, forecast, temperature, wind, occupancy and soil-moisture conditions. A sidebar panel shows every schedule with its controls.
@@ -394,3 +393,5 @@ python3 -m pytest -q -p no:cacheprovider      # deps from requirements_test.txt 
 mypy                                          # strict; settings in pyproject.toml
 cd frontend && npm run build                  # rebuilds custom_components/irrigation_manager/www/irrigation-manager-panel.js
 ```
+
+To release, bump `version` in `custom_components/irrigation_manager/manifest.json`, add a section for it to `CHANGELOG.md`, merge, then push a tag like `v0.7.2` on that commit. The release workflow fails if the tag doesn't match the manifest. See [docs/hacs.md](docs/hacs.md#workflows) for what CI runs.

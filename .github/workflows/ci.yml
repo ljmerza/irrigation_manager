@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * 0"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ljmerza/misc-actions/.github/workflows/ha-integration-ci.yml@v2
+    with:
+      # Oldest supported Home Assistant (hacs.json) and the latest the suite is
+      # pinned to. homeassistant 2025.1.4 needs Python 3.12. 2026.12 gets 3.14, but
+      # not 3.14.2 exactly: its unittest.mock can't autospec the recorder functions
+      # the test recorder patches. Keep this matrix the same as release.yml's.
+      test-matrix: >-
+        [{"name": "2025.1", "requirements-file": "requirements_test_min.txt", "python-version": "3.12"},
+        {"name": "2026.12", "requirements-file": "requirements_test.txt", "python-version": "3.14"}]
+      # Used by ruff and mypy.
+      python-version: "3.12"
+      ruff: true
+      ruff-version: "0.17.6"
+      ruff-paths: custom_components tests assets
+      # Strict, settings in pyproject.toml, checked against the oldest HA the
+      # tests run on.
+      mypy: true
+      mypy-requirements-file: requirements_test_min.txt
+      mypy-extra-packages: mypy==2.4.1
+    secrets: inherit
+
+  # mypy against the latest Home Assistant too. The shared workflow takes one mypy
+  # environment, so this calls it again with only mypy on.
+  mypy-latest:
+    uses: ljmerza/misc-actions/.github/workflows/ha-integration-ci.yml@v2
+    with:
+      test-matrix: "[]"
+      hassfest: false
+      hacs: false
+      mypy: true
+      mypy-requirements-file: requirements_test.txt
+      mypy-python-version: "3.14"
+      mypy-extra-packages: mypy==2.4.1
+
+  # The panel bundle is built from frontend/ and committed, which the shared
+  # workflow can't check, so it stays a local job.
+  frontend:
+    name: Panel bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      # npm ci + npm run lint
+      - uses: ljmerza/misc-actions/actions/eslint@v2
+        with:
+          node-version: "24"
+          working-directory: frontend
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+      - uses: ljmerza/misc-actions/actions/npm-build@v2
+        with:
+          working-directory: frontend
+          node-version: "24"
+          pack: "false"
+      # The panel bundle is committed (panel.py serves it from the integration),
+      # so it must match the source.
+      - name: Committed bundle matches the build
+        run: git diff --exit-code -- custom_components/irrigation_manager/www/irrigation-manager-panel.js

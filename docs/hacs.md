@@ -19,9 +19,8 @@ Items marked **verify before submitting** came from memory and could not be chec
 | Brand icon (source + renderer) | `assets/icon.svg`, `assets/render_icon.py` |
 | Brand PNGs served by Home Assistant | `custom_components/irrigation_manager/brand/icon.png` (256×256), `icon@2x.png` (512×512) |
 | HACS metadata | `hacs.json` (`zip_release` + `filename: irrigation_manager.zip`) |
-| Validation workflow | `.github/workflows/validate.yaml` — hassfest + HACS action |
-| Test workflow | `.github/workflows/tests.yaml` — pytest and panel build via `ljmerza/misc-actions`, ruff |
-| Release workflow | `.github/workflows/release.yaml` — on a `v*` tag: tests, zip, GitHub release via `ljmerza/misc-actions` |
+| CI workflow | `.github/workflows/ci.yml` — hassfest, HACS action, ruff, pytest and mypy via `ljmerza/misc-actions`, plus the panel build |
+| Release workflow | `.github/workflows/release.yml` — on a `v*` tag: version check, tests, zip, GitHub release via `ljmerza/misc-actions` |
 | Stale issues | `.github/workflows/stale.yml` — `ljmerza/misc-actions` reusable workflow |
 | Test dependencies | `requirements_test.txt` (pytest-homeassistant 2026.12.0 → homeassistant 2026.12.0), `requirements_test_min.txt` (pytest-homeassistant-custom-component 0.13.205 → homeassistant 2025.1.4) |
 | Frontend lockfile | `frontend/package-lock.json` |
@@ -44,25 +43,23 @@ The icon is a blue water drop with a white sprout, on a transparent background. 
 
 ## Workflows
 
-CI/CD uses [`ljmerza/misc-actions`](https://github.com/ljmerza/misc-actions) at `@v2` wherever one of its actions fits.
+CI/CD uses the Home Assistant workflows in [`ljmerza/misc-actions`](https://github.com/ljmerza/misc-actions) at `@v2`.
 
-- **validate.yaml** — `home-assistant/actions/hassfest@master` and `hacs/action@main` (`category: integration`), on push to `main`, PRs, daily and manual runs. misc-actions has no hassfest or HACS action.
-- **tests.yaml** — on push to `main`, PRs and manual runs.
-  - `pytest`: `ljmerza/misc-actions/actions/python-test@v2`, a matrix of Home Assistant 2025.1.4 (Python 3.12, `requirements_test_min.txt`) and 2026.12.0 (Python 3.14, `requirements_test.txt`), with `prerelease: allow` (homeassistant 2025.1.4 pins `aiohasupervisor==0.2.2b5`, which uv rejects otherwise).
-  - `mypy`: strict, a matrix of the same two Home Assistant versions, Pythons and requirements files as `pytest`.
-  - `lint`: `ruff check custom_components tests assets`, blocking. It stays a local job because misc-actions' `ruff-lint` needs a `uv.lock` and also runs `ruff format --check`.
+- **ci.yml** — on push to `main`, PRs, manual runs and weekly.
+  - `ci`: `ha-integration-ci.yml` runs hassfest, the HACS action (`category: integration`), `ruff check custom_components tests assets` with Ruff 0.17.6 (no format check), pytest with coverage, and strict mypy 2.4.1. Pytest is a matrix of Home Assistant 2025.1.4 (Python 3.12, `requirements_test_min.txt`) and 2026.12.0 (Python 3.14, `requirements_test.txt`), with `prerelease: allow` (homeassistant 2025.1.4 pins `aiohasupervisor==0.2.2b5`, which uv rejects otherwise). Mypy is a matrix of the same two Home Assistant versions, Pythons and requirements files as pytest: the 2025.1.4 run is in `ci`, the 2026.12.0 run is the `mypy-latest` job, a second call of the same workflow with only mypy on.
   - `frontend`: on Node 24 in `frontend/`, `ljmerza/misc-actions/actions/eslint@v2` (`npm ci` from the committed lockfile, `npm run lint`), then `npm run typecheck`, then `ljmerza/misc-actions/actions/npm-build@v2` (`npm run build`, no pack), then `git diff --exit-code` on `custom_components/irrigation_manager/www/irrigation-manager-panel.js`. Rebuild and commit the bundle whenever the panel source changes; `npm run check` runs the same typecheck, lint and build locally.
-- **release.yaml** — trigger: push a tag like `v0.2.0`. Jobs run in order:
-  1. pytest on Home Assistant 2026.12.0 (`requirements_test.txt`);
-  2. build: writes the version from the tag into `manifest.json`, zips the contents of `custom_components/irrigation_manager/` (excluding `__pycache__`/`*.pyc`) so files sit at the zip root, uploads it as an artifact;
-  3. `ljmerza/misc-actions/actions/github-release@v2` creates the GitHub release with generated notes and attaches `irrigation_manager.zip`.
+- **release.yml** — trigger: push a tag like `v0.7.2`. `ha-integration-release.yml` runs these jobs in order:
+  1. version check: the tag without its `v` must equal `manifest.json`'s `version`, or the release stops. The manifest is never rewritten;
+  2. pytest, same matrix as ci.yml;
+  3. build: zips the contents of `custom_components/irrigation_manager/` (excluding `__pycache__`/`*.pyc`) into `irrigation_manager.zip` (`hacs.json`'s `filename`) so files sit at the zip root;
+  4. `ljmerza/misc-actions/actions/github-release@v2` creates the release `Irrigation Manager <tag>`, attaches the zip, and uses the version's `CHANGELOG.md` section as the notes (generated notes if there isn't one).
 
-  The version bump happens only inside the release job — bump `manifest.json` on `main` as well if the repository should show it.
+  To release, bump `version` in `manifest.json`, add a `## [X.Y.Z] — date` section to `CHANGELOG.md`, merge to `main`, then tag that commit `vX.Y.Z` and push the tag.
 - **stale.yml** — `ljmerza/misc-actions/.github/workflows/stale-issues.yml@v2`, daily.
 
 `frontend/package-lock.json` was generated offline (`npm install --package-lock-only --offline`) from the installed `node_modules`, so it pins the exact versions that built the committed bundle.
 
-Other action versions (latest majors not checked — **verify before submitting**): `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v7`, `home-assistant/actions/hassfest@master`, `hacs/action@main`.
+The only action ci.yml uses outside misc-actions is `actions/checkout@v6`. hassfest (`home-assistant/actions/hassfest@master`), the HACS action (`hacs/action@main`) and the upload/checkout versions inside the shared workflows are set in misc-actions.
 
 The tests run on Home Assistant 2025.1.4 (the `hacs.json` minimum) and 2026.12.0. The tests import helpers from `pytest_homeassistant`, and `tests/conftest.py` points that name at pytest-homeassistant-custom-component on 2025.1.4.
 

@@ -1,0 +1,29 @@
+name: Release
+
+# Bump the version in manifest.json and add a CHANGELOG.md entry, then push a
+# tag like v0.7.2. The tag must match the manifest. The tests run,
+# irrigation_manager.zip is built and the GitHub release is created with the
+# CHANGELOG.md section as its notes.
+on:
+  push:
+    tags: ["v*"]
+
+# Never cancel a release mid-publish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: ljmerza/misc-actions/.github/workflows/ha-integration-release.yml@v2
+    with:
+      # Same matrix and Python as ci.yml.
+      test-matrix: >-
+        [{"name": "2025.1", "requirements-file": "requirements_test_min.txt", "python-version": "3.12"},
+        {"name": "2026.12", "requirements-file": "requirements_test.txt", "python-version": "3.14"}]
+      python-version: "3.12"
