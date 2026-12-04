@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 import yaml
 
 from custom_components.irrigation_manager import ai, config_flow
@@ -319,7 +319,7 @@ def saved(result: dict[str, Any]) -> dict[str, Any]:
     them apart. The options flow's data becomes the entry's options.
     """
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    entry = result["result"]
+    entry = result.get("result")
     if not isinstance(entry, config_entries.ConfigEntry):
         return result["data"]
     assert entry.unique_id is None

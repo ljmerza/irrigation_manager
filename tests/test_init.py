@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     async_mock_service,
 )
@@ -46,7 +46,7 @@ from custom_components.irrigation_manager.const import (
     STORAGE_KEY_FMT,
     Status,
 )
-from custom_components.irrigation_manager.runner import ScheduleRunner
+from custom_components.irrigation_manager.runner import ScheduleRunner, get_schedule_device
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, ServiceCall, callback
@@ -178,7 +178,7 @@ async def test_setup_creates_runner_entities_and_registers_panel(
     ):
         assert hass.states.get(entity_id) is not None, entity_id
 
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+    device = get_schedule_device(dr.async_get(hass), entry.entry_id)
     assert device is not None
     assert device.name == "Front lawn"
     assert device.entry_type is dr.DeviceEntryType.SERVICE
@@ -482,7 +482,7 @@ async def test_rename_updates_device_and_repeat_fires_are_harmless(
     hass.config_entries.async_update_entry(entry, options=renamed)
     await settle(hass)
 
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+    device = get_schedule_device(dr.async_get(hass), entry.entry_id)
     assert device is not None
     assert device.name == "Back lawn"
     assert entry.runtime_data is runner

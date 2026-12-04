@@ -10,7 +10,7 @@ from datetime import date, time
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+from pytest_homeassistant.common import MockConfigEntry, async_mock_service
 
 from custom_components.irrigation_manager import migration
 from custom_components.irrigation_manager.migration import (

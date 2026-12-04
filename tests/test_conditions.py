@@ -11,7 +11,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.components.recorder.common import (
+from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
 )
 
@@ -67,7 +67,11 @@ from custom_components.irrigation_manager.const import (
 )
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.db_schema import StatisticsShortTerm
-from homeassistant.components.recorder.statistics import async_import_statistics
+from homeassistant.components.recorder.models import StatisticMetaData
+from homeassistant.components.recorder.statistics import (
+    STATISTIC_UNIT_TO_UNIT_CONVERTER,
+    async_import_statistics,
+)
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -440,6 +444,42 @@ def rain_cfg(threshold: float = 0.25, hours: int = 24) -> dict[str, Any]:
     return {CONF_RAIN_SENSOR: RAIN_SENSOR, CONF_RAIN_THRESHOLD: threshold, CONF_RAIN_HOURS: hours}
 
 
+_STATISTIC_METADATA_KEYS = (
+    StatisticMetaData.__required_keys__ | StatisticMetaData.__optional_keys__
+)
+
+
+def statistics_metadata(
+    statistic_id: str, unit: str, *, has_mean: bool, has_sum: bool
+) -> dict[str, Any]:
+    """Recorder statistics metadata in the shape the tested Home Assistant takes.
+
+    HA 2025.4 replaced has_mean with mean_type, and current HA rejects imports
+    without mean_type and unit_class. The oldest supported HA only knows has_mean.
+    """
+    metadata: dict[str, Any] = {
+        "has_sum": has_sum,
+        "name": None,
+        "source": "recorder",
+        "statistic_id": statistic_id,
+        "unit_of_measurement": unit,
+    }
+    if "mean_type" in _STATISTIC_METADATA_KEYS:
+        from homeassistant.components.recorder.models import (  # noqa: PLC0415
+            StatisticMeanType,
+        )
+
+        metadata["mean_type"] = (
+            StatisticMeanType.ARITHMETIC if has_mean else StatisticMeanType.NONE
+        )
+    else:
+        metadata["has_mean"] = has_mean
+    if "unit_class" in _STATISTIC_METADATA_KEYS:
+        converter = STATISTIC_UNIT_TO_UNIT_CONVERTER.get(unit)
+        metadata["unit_class"] = converter.UNIT_CLASS if converter else None
+    return metadata
+
+
 def import_rain(
     hass: HomeAssistant,
     rain: dict[datetime, float],
@@ -455,14 +495,7 @@ def import_rain(
     cover [first, last_bucket]; hourly rows cover every hour fully before
     last_bucket's hour, minus `skip_hours` (not compiled yet).
     """
-    metadata = {
-        "has_mean": False,
-        "has_sum": True,
-        "name": None,
-        "source": "recorder",
-        "statistic_id": sensor,
-        "unit_of_measurement": "in",
-    }
+    metadata = statistics_metadata(sensor, "in", has_mean=False, has_sum=True)
     step = timedelta(minutes=5)
     cumulative = 0.0
     short_term = []
@@ -1114,14 +1147,7 @@ async def test_wind_ignores_stale_hours(hass: HomeAssistant) -> None:
 def import_short_term_means(
     hass: HomeAssistant, sensor: str, means: dict[datetime, float], unit: str = "mph"
 ) -> None:
-    metadata = {
-        "has_mean": True,
-        "has_sum": False,
-        "name": None,
-        "source": "recorder",
-        "statistic_id": sensor,
-        "unit_of_measurement": unit,
-    }
+    metadata = statistics_metadata(sensor, unit, has_mean=True, has_sum=False)
     rows = [
         {"start": start, "mean": value, "min": value, "max": value}
         for start, value in means.items()
