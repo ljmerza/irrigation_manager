@@ -49,7 +49,7 @@ CI/CD uses [`ljmerza/misc-actions`](https://github.com/ljmerza/misc-actions) at 
 - **validate.yaml** — `home-assistant/actions/hassfest@master` and `hacs/action@main` (`category: integration`), on push to `main`, PRs, daily and manual runs. misc-actions has no hassfest or HACS action.
 - **tests.yaml** — on push to `main`, PRs and manual runs.
   - `pytest`: `ljmerza/misc-actions/actions/python-test@v2`, a matrix of Home Assistant 2025.1.4 (Python 3.12, `requirements_test_min.txt`) and 2026.12.0 (Python 3.14, `requirements_test.txt`), with `prerelease: allow` (homeassistant 2025.1.4 pins `aiohasupervisor==0.2.2b5`, which uv rejects otherwise).
-  - `mypy`: strict, against Home Assistant 2025.1.4 from `requirements_test_min.txt`.
+  - `mypy`: strict, a matrix of the same two Home Assistant versions, Pythons and requirements files as `pytest`.
   - `lint`: `ruff check custom_components tests assets`, blocking. It stays a local job because misc-actions' `ruff-lint` needs a `uv.lock` and also runs `ruff format --check`.
   - `frontend`: on Node 24 in `frontend/`, `ljmerza/misc-actions/actions/eslint@v2` (`npm ci` from the committed lockfile, `npm run lint`), then `npm run typecheck`, then `ljmerza/misc-actions/actions/npm-build@v2` (`npm run build`, no pack), then `git diff --exit-code` on `custom_components/irrigation_manager/www/irrigation-manager-panel.js`. Rebuild and commit the bundle whenever the panel source changes; `npm run check` runs the same typecheck, lint and build locally.
 - **release.yaml** — trigger: push a tag like `v0.2.0`. Jobs run in order:
