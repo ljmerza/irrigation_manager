@@ -9,7 +9,12 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, cast
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    # Current Home Assistant makes `import voluptuous` resolve to probatio and types
+    # its APIs with probatio. Home Assistant 2025.1 has no probatio (Any there).
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import (

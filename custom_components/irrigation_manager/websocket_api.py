@@ -12,7 +12,12 @@ from collections.abc import Awaitable, Callable
 import math
 from typing import TYPE_CHECKING, Any, cast
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    # Current Home Assistant makes `import voluptuous` resolve to probatio and types
+    # its APIs with probatio. Home Assistant 2025.1 has no probatio (Any there).
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api import ActiveConnection

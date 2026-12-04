@@ -36,6 +36,12 @@ module = [
 ]
 implicit_reexport = true
 
+# Home Assistant 2025.1.4 doesn't install probatio, which the modules importing
+# it under TYPE_CHECKING are typed against on current Home Assistant; it's Any there.
+[[tool.mypy.overrides]]
+module = ["probatio", "probatio.*"]
+ignore_missing_imports = true
+
 # Same exclusions as Home Assistant core's coverage config.
 [tool.coverage.run]
 source = ["custom_components/irrigation_manager"]

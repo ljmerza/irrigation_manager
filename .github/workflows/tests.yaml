@@ -60,22 +60,31 @@ jobs:
         run: ruff check custom_components tests assets
 
   mypy:
-    name: Mypy
+    name: Mypy (${{ matrix.ha }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The same Home Assistant versions and Pythons as the pytest job.
+        include:
+          - ha: "2025.1"
+            requirements: requirements_test_min.txt
+            python: "3.12"
+          - ha: "2026.12"
+            requirements: requirements_test.txt
+            python: "3.14"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      # Home Assistant from requirements_test_min.txt, so the integration is
-      # checked against the oldest version the tests run on. Settings are in
-      # pyproject.toml.
+          python-version: ${{ matrix.python }}
+      # Settings are in pyproject.toml.
       - name: Install dependencies
         run: |
           pip install uv
-          uv pip install --system --prerelease allow -r requirements_test_min.txt mypy==2.4.1
+          uv pip install --system --prerelease allow -r ${{ matrix.requirements }} mypy==2.4.1
       - name: Mypy (strict)
         run: mypy
 
