@@ -390,7 +390,7 @@ When opening an issue, attach the [diagnostics](#diagnostics) download and the d
 ## Development
 
 ```bash
-python3 -m pytest -q -p no:cacheprovider      # needs pytest-homeassistant-custom-component
+python3 -m pytest -q -p no:cacheprovider      # deps from requirements_test.txt (latest HA) or requirements_test_min.txt (oldest)
 mypy                                          # strict; settings in pyproject.toml
 cd frontend && npm run build                  # rebuilds custom_components/irrigation_manager/www/irrigation-manager-panel.js
 ```

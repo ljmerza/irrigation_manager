@@ -23,7 +23,7 @@ Items marked **verify before submitting** came from memory and could not be chec
 | Test workflow | `.github/workflows/tests.yaml` — pytest and panel build via `ljmerza/misc-actions`, ruff |
 | Release workflow | `.github/workflows/release.yaml` — on a `v*` tag: tests, zip, GitHub release via `ljmerza/misc-actions` |
 | Stale issues | `.github/workflows/stale.yml` — `ljmerza/misc-actions` reusable workflow |
-| Test dependencies | `requirements_test.txt` (pytest-homeassistant-custom-component 0.13.205 → homeassistant 2025.1.4) |
+| Test dependencies | `requirements_test.txt` (pytest-homeassistant 2026.12.0 → homeassistant 2026.12.0), `requirements_test_min.txt` (pytest-homeassistant-custom-component 0.13.205 → homeassistant 2025.1.4) |
 | Frontend lockfile | `frontend/package-lock.json` |
 | Lint config | `pyproject.toml` (`[tool.ruff]`) |
 | License | `LICENSE` (MIT, same text as orbit-bhyve-ble) |
@@ -48,11 +48,12 @@ CI/CD uses [`ljmerza/misc-actions`](https://github.com/ljmerza/misc-actions) at 
 
 - **validate.yaml** — `home-assistant/actions/hassfest@master` and `hacs/action@main` (`category: integration`), on push to `main`, PRs, daily and manual runs. misc-actions has no hassfest or HACS action.
 - **tests.yaml** — on push to `main`, PRs and manual runs.
-  - `pytest`: `ljmerza/misc-actions/actions/python-test@v2` with Python 3.12, `requirements-file: requirements_test.txt` and `prerelease: allow` (homeassistant 2025.1.4 pins `aiohasupervisor==0.2.2b5`, which uv rejects otherwise).
+  - `pytest`: `ljmerza/misc-actions/actions/python-test@v2`, a matrix of Home Assistant 2025.1.4 (Python 3.12, `requirements_test_min.txt`) and 2026.12.0 (Python 3.14, `requirements_test.txt`), with `prerelease: allow` (homeassistant 2025.1.4 pins `aiohasupervisor==0.2.2b5`, which uv rejects otherwise).
+  - `mypy`: strict, against Home Assistant 2025.1.4 from `requirements_test_min.txt`.
   - `lint`: `ruff check custom_components tests assets`, blocking. It stays a local job because misc-actions' `ruff-lint` needs a `uv.lock` and also runs `ruff format --check`.
   - `frontend`: on Node 24 in `frontend/`, `ljmerza/misc-actions/actions/eslint@v2` (`npm ci` from the committed lockfile, `npm run lint`), then `npm run typecheck`, then `ljmerza/misc-actions/actions/npm-build@v2` (`npm run build`, no pack), then `git diff --exit-code` on `custom_components/irrigation_manager/www/irrigation-manager-panel.js`. Rebuild and commit the bundle whenever the panel source changes; `npm run check` runs the same typecheck, lint and build locally.
 - **release.yaml** — trigger: push a tag like `v0.2.0`. Jobs run in order:
-  1. pytest, same as above;
+  1. pytest on Home Assistant 2026.12.0 (`requirements_test.txt`);
   2. build: writes the version from the tag into `manifest.json`, zips the contents of `custom_components/irrigation_manager/` (excluding `__pycache__`/`*.pyc`) so files sit at the zip root, uploads it as an artifact;
   3. `ljmerza/misc-actions/actions/github-release@v2` creates the GitHub release with generated notes and attaches `irrigation_manager.zip`.
 
@@ -63,7 +64,7 @@ CI/CD uses [`ljmerza/misc-actions`](https://github.com/ljmerza/misc-actions) at 
 
 Other action versions (latest majors not checked — **verify before submitting**): `actions/checkout@v4`, `actions/setup-python@v5`, `actions/upload-artifact@v7`, `home-assistant/actions/hassfest@master`, `hacs/action@main`.
 
-The test jobs run Home Assistant 2025.1.4 (what the local suite uses), while the integration targets 2026.x at runtime.
+The tests run on Home Assistant 2025.1.4 (the `hacs.json` minimum) and 2026.12.0. The tests import helpers from `pytest_homeassistant`, and `tests/conftest.py` points that name at pytest-homeassistant-custom-component on 2025.1.4.
 
 ## Manual steps
 
