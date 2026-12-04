@@ -20,7 +20,12 @@ from copy import deepcopy
 import math
 from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    # Current Home Assistant makes `import voluptuous` resolve to probatio and types
+    # its APIs with probatio. Home Assistant 2025.1 has no probatio (Any there).
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 from homeassistant.config_entries import (
     ConfigFlow,
@@ -35,7 +40,6 @@ from homeassistant.helpers.selector import (
     ConfigEntrySelector,
     ConfigEntrySelectorConfig,
     DateSelector,
-    EntityFilterSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -300,10 +304,17 @@ def _unique(values: Iterable[str] | None) -> list[str]:
 def _entity_selector(
     domain: str | list[str], device_class: str | None = None, multiple: bool = False
 ) -> EntitySelector:
-    entity_filter = EntityFilterSelectorConfig(domain=domain)
-    if device_class is not None:
-        entity_filter["device_class"] = device_class
-    return EntitySelector(EntitySelectorConfig(filter=entity_filter, multiple=multiple))
+    # Dict literals, typed by EntitySelectorConfig: Home Assistant 2025.1 types the
+    # filter as EntityFilterSelectorConfig, 2026.12 as
+    # EntityWithDeviceFilterSelectorConfig, which 2025.1 doesn't have.
+    return EntitySelector(
+        EntitySelectorConfig(
+            filter={"domain": domain}
+            if device_class is None
+            else {"domain": domain, "device_class": device_class},
+            multiple=multiple,
+        )
+    )
 
 
 def _number_selector(
