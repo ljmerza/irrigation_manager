@@ -7,6 +7,8 @@ dir, so submodules import without executing the HA-heavy __init__.
 """
 from __future__ import annotations
 
+import importlib
+import importlib.util
 from pathlib import Path
 import sys
 import types
@@ -19,6 +21,29 @@ if "irrigation_manager" not in sys.modules:
     pkg = types.ModuleType("irrigation_manager")
     pkg.__path__ = [str(_CC / "irrigation_manager")]
     sys.modules["irrigation_manager"] = pkg
+
+# The tests import helpers from pytest_homeassistant, core's plugin for HA 2026.11
+# and later (requirements_test.txt). The oldest supported HA is only tested by
+# pytest-homeassistant-custom-component (requirements_test_min.txt), which ships
+# the same helpers under its own name, so point the new name at it there. Add a
+# module here when a test imports a new one. Drop this once the minimum HA is
+# 2026.11 or later.
+if importlib.util.find_spec("pytest_homeassistant") is None:
+    for _module in ("", ".common", ".components.recorder.common"):
+        sys.modules[f"pytest_homeassistant{_module}"] = importlib.import_module(
+            f"pytest_homeassistant_custom_component{_module}"
+        )
+
+
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir: str) -> str:
+    """Give each test its own config directory.
+
+    pytest_homeassistant's default is tests/testing_config, where setting up
+    automation writes the default blueprints into the repo. Only
+    pytest_homeassistant requests this fixture.
+    """
+    return hass_tmp_config_dir
 
 
 @pytest.fixture

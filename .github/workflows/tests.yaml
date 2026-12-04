@@ -15,18 +15,31 @@ permissions:
 
 jobs:
   pytest:
-    name: Pytest
+    name: Pytest (${{ matrix.ha }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported Home Assistant (hacs.json) and the latest the suite is pinned to.
+          - ha: "2025.1"
+            requirements: requirements_test_min.txt
+            python: "3.12"
+          # Not 3.14.2 exactly: its unittest.mock can't autospec the recorder
+          # functions the test recorder patches.
+          - ha: "2026.12"
+            requirements: requirements_test.txt
+            python: "3.14"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      # Same pins as the local test environment. pytest-homeassistant-custom-component
-      # 0.13.205 pins homeassistant==2025.1.4, which pins aiohasupervisor==0.2.2b5;
-      # uv rejects that pre-release unless it's allowed.
+      # pytest-homeassistant-custom-component 0.13.205 pins homeassistant==2025.1.4,
+      # which pins aiohasupervisor==0.2.2b5; uv rejects that pre-release unless
+      # it's allowed.
       - uses: ljmerza/misc-actions/actions/python-test@v2
         with:
-          python-version: "3.12"
-          requirements-file: requirements_test.txt
+          python-version: ${{ matrix.python }}
+          requirements-file: ${{ matrix.requirements }}
           prerelease: allow
 
   lint:
@@ -42,7 +55,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install ruff
-        run: pip install ruff==0.15.10
+        run: pip install ruff==0.17.6
       - name: Ruff check
         run: ruff check custom_components tests assets
 
@@ -56,12 +69,13 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Home Assistant from requirements_test.txt, so the integration is checked
-      # against the same version the tests run on. Settings are in pyproject.toml.
+      # Home Assistant from requirements_test_min.txt, so the integration is
+      # checked against the oldest version the tests run on. Settings are in
+      # pyproject.toml.
       - name: Install dependencies
         run: |
           pip install uv
-          uv pip install --system --prerelease allow -r requirements_test.txt mypy==2.4.1
+          uv pip install --system --prerelease allow -r requirements_test_min.txt mypy==2.4.1
       - name: Mypy (strict)
         run: mypy
 

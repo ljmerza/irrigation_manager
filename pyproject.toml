@@ -24,7 +24,7 @@ warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]
 files = ["custom_components/irrigation_manager"]
 
-# Home Assistant 2025.1.4 (the version requirements_test.txt pins) re-exports
+# Home Assistant 2025.1.4 (the version requirements_test_min.txt pins) re-exports
 # these names without __all__, so strict mypy can't see them. Current core
 # declares __all__ in them. Drop this when the pin moves past that.
 [[tool.mypy.overrides]]

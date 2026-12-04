@@ -10,7 +10,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.irrigation_manager import websocket_api as im_websocket
 from custom_components.irrigation_manager.const import DOMAIN, SIGNAL_SCHEDULES_CHANGED
