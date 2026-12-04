@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to Irrigation Manager. Versions follow semantic versioning; the release workflow sets `manifest.json`'s version from the release tag.
+Notable changes to Irrigation Manager. Versions follow semantic versioning. Bump `manifest.json`'s version before tagging; the release workflow fails if the tag doesn't match it.
 
 ## [0.7.1] — 2026-12-03
 
